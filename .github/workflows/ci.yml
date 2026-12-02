@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   # Dogfood: the released CLI validates this repository's realm (rules/,
-  # dev.steerspec.sync) and evaluates the change through the org reusable
-  # workflows (SteerSpec/.github). Without ANTHROPIC_API_KEY the check is
-  # static-only.
+  # dev.steerspec.sync) through the org reusable workflows
+  # (SteerSpec/.github). The check here is static-only: the org strspc-gate
+  # evaluates each change, once.
   rules:
     uses: SteerSpec/.github/.github/workflows/strspc-lint.yml@main
     permissions:
@@ -27,8 +27,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   test:
     runs-on: ubuntu-latest
