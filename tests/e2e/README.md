@@ -110,8 +110,10 @@ visibility source), `PRIVATE-SOURCE` (`strspc-e2e-src` visibility source).
   in the cleanup-only process), close PRs, delete `steerspec-sync/e2e-<run_id>-*` branches, close
   open issues that mention the run's template ids or carry the `steerspec-drift` /
   `steerspec-conflict` label (conflict issues are titled by type and path, so they carry no run
-  marker; runs are serialized, so any such open issue is a leftover). After a green run the testbed
-  has no open PRs or issues and no `e2e-*` branches.
+  marker; runs are serialized, so any such open issue is a leftover). For the same reason it also
+  closes open PRs on `steerspec-sync/repo/` branches and deletes those branches: a repo-mode branch is
+  named by a hash of the template ids and versions, so it holds no run id. After a green run the
+  testbed has no open PRs or issues and no `e2e-*` or `repo/*` sync branches.
 
 ### Scenarios
 
@@ -132,6 +134,12 @@ visibility source), `PRIVATE-SOURCE` (`strspc-e2e-src` visibility source).
 - Strategies (#156): `marker` replaces only the managed section and keeps the repo's content
   byte for byte, appending a section the file lacks; `full-replace` overwrites the file with
   `{{var}}` substitution.
+- Repo mode (#300), `sync.pr-grouping: repo` on `strspc-e2e-public` with `sync-basic` and two marker
+  templates managing different sections of one file: a forced sync opens one PR on
+  `steerspec-sync/repo/<hash>` (the hash as SYNCPR-008 specifies) with one verified commit, both
+  files and one body section per template, and records that PR for each template; a rerun touches
+  nothing; a same-version edit adds one commit to that PR; a version bump opens a new bundle carrying
+  all three templates and closes the old one.
 - Target selection (#156), from the config alone: include glob plus explicit include, topic,
   exclude glob, and overrides (an override variable, `exclude_templates`, `include_templates`)
   yield exactly the expected (repo, template) pairs.
