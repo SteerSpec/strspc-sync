@@ -4,8 +4,9 @@ name: PR Approval
 # Changes: the action is pinned to a commit SHA, not @v1, because this step runs
 # with PR_APPROVAL_BOT_TOKEN and a moved tag must not change its code;
 # workflow_run lists this repository's PR workflows; and check_run requires the
-# PR's head repository to be its base repository, as auto-approve.yml does. Bump the SHA, its version
-# comment and the preset tag in .strspc/pr-approval.yml together.
+# PR's head repository to be its base repository, as auto-approve.yml does.
+# Bump the SHA, its version comment and the preset SHA in .strspc/pr-approval.yml
+# together.
 #
 # The rollout starts in dry-run (repo variable STRSPC_PR_APPROVAL_DRY_RUN=true):
 # the action reports what it would do without approving. strspc-pr-review keeps
