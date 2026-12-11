@@ -153,6 +153,25 @@ func (b *bundleEnv) requireContent(t *testing.T, pr *gh.PullRequest, srcA, srcB 
 		"<!-- STEERSPEC:BEGIN:e2e-bundle-a -->", "<!-- STEERSPEC:BEGIN:e2e-bundle-b -->")
 }
 
+// requireBodySections checks that the PR body has exactly one "### `<template-id>`" section per template and no
+// other "###" section (SYNCPR-011).
+func (b *bundleEnv) requireBodySections(t *testing.T, body string) {
+	t.Helper()
+	var headings []string
+	for line := range strings.Lines(body) {
+		if h, ok := strings.CutPrefix(strings.TrimRight(line, "\r\n"), "### "); ok {
+			headings = append(headings, h)
+		}
+	}
+	want := make([]string, len(b.ids))
+	for i, id := range b.ids {
+		want[i] = "`" + id + "`"
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(headings)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("body sections = %q, want exactly one per template: %q", headings, want)
+	}
+}
+
 // requireCommits checks that PR number has exactly want commits, all verified.
 func (b *bundleEnv) requireCommits(t *testing.T, number, want int) {
 	t.Helper()
@@ -209,8 +228,8 @@ func TestSyncRepoModeBundle(t *testing.T) {
 	if pr.Title != bundleTitleOfAll {
 		t.Errorf("title = %q, want %q", pr.Title, bundleTitleOfAll)
 	}
-	containsAll(t, "bundle PR body", pr.Body, "Updates 3 templates in this repository.",
-		"### `"+b.ids[0]+"`", "### `"+b.ids[1]+"`", "### `"+b.ids[2]+"`")
+	containsAll(t, "bundle PR body", pr.Body, "Updates 3 templates in this repository.")
+	b.requireBodySections(t, pr.Body)
 	b.requireContent(t, pr, srcA, srcB)
 	b.requireCommits(t, first, 1)
 	b.requireState(t, first, v1...)
@@ -254,6 +273,7 @@ func TestSyncRepoModeBundle(t *testing.T) {
 		t.Fatalf("bundle PR #%d on %s, want a PR other than #%d on %s", pr.Number, pr.Head, first, want)
 	}
 	containsAll(t, "bumped bundle PR body", pr.Body, "| New version | `"+bundleBumped+"` |")
+	b.requireBodySections(t, pr.Body)
 	b.requireContent(t, pr, srcA, srcB)
 	b.requireCommits(t, second, 1)
 	b.requireState(t, second, v2...)
