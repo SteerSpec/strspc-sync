@@ -1,0 +1,11 @@
+# Which PRs strspc-pr-approval approves: promotions, release-please PRs,
+# release sync-backs, core pins and template syncs, as the SteerSpec preset
+# defines them. It is read from the PR's base branch, so it must be on develop
+# and on main. Merging stays off (the preset enables it nowhere).
+#
+# The preset is pinned to the release the caller runs: a preset key that the
+# pinned action does not know would make it reject the whole policy. Bump this
+# tag with the SHA in .github/workflows/pr-approval.yml.
+version: 1
+extends:
+  - github://SteerSpec/strspc-pr-approval@v1.4.1/presets/steerspec.yml
