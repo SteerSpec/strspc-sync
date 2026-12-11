@@ -480,8 +480,13 @@ func (s *Syncer) syncRendered(ctx context.Context, target registry.ResolvedTarge
 	// Check state - skip if hash matches and not forced. A record whose PR sync closed as stale is proposed again.
 	if !force && prev != nil && prev.Hash == contentHash && prev.PRStatus != prSuperseded {
 		rr.Status = "skipped"
-		status, pr := s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, prev)
-		if !dryRun { // a dry run writes nothing
+		var status string
+		if dryRun {
+			// A dry run writes nothing (SYNCOP-009): the PR is looked up, the record is left as it is.
+			status, _ = s.lookupPRStatus(ctx, owner, repo, prev)
+		} else {
+			var pr *gh.PullRequest
+			status, pr = s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, prev)
 			s.repairPRLabel(ctx, owner, repo, status, pr, &rr)
 		}
 		if status == "closed" {

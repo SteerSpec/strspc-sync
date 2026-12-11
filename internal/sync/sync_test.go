@@ -1622,6 +1622,35 @@ func TestSkippedRepoReportsClosedUnmergedPR(t *testing.T) {
 	}
 }
 
+// GH #308, SYNCOP-009: a dry run over a skipped template looks its recorded PR up but leaves the record as it is,
+// while still reporting what a real run would.
+func TestSkippedDryRunRecordsNoPRStatus(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+	repoSvc.repos["testorg"] = []*gh.Repository{
+		{Owner: "testorg", Name: "repo-a", FullName: "testorg/repo-a", DefaultBranch: "main"},
+	}
+	repoSvc.files["testorg/central/templates/CLAUDE.md/"] = []byte("# Hello {{org_name}}")
+	rendered := []byte("# Hello testorg")
+	repoSvc.files["testorg/repo-a/CLAUDE.md/main"] = []byte("# stale")
+	repoSvc.files["testorg/central/.steerspec/deployment-state.json/"] = []byte(`{
+	  "repositories": {"testorg/repo-a": {"claude-md": {"version": "1.0.0", "hash": "` + hash.HashBytes(rendered) + `", "pr_number": 7, "pr_status": "open"}}}
+	}`)
+	prSvc.prs["testorg/repo-a"] = []*gh.PullRequest{{Number: 7, State: "closed", Merged: false, Head: "steerspec-sync/claude-md/1.0.0"}}
+
+	syncer := New(makeTestConfig(), &gh.Client{Repos: repoSvc, PullRequests: prSvc}, "testorg", "central")
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", DryRun: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ts := syncer.state.GetTemplateState("testorg/repo-a", "claude-md"); ts == nil || ts.PRStatus != "open" {
+		t.Errorf("dry run changed the record: %+v", ts)
+	}
+	if rr := result.RepoResults[0]; rr.Status != "skipped" || !strings.Contains(rr.Error, "closed without merging") {
+		t.Errorf("dry run must report what a real run would, got %+v", rr)
+	}
+}
+
 // GH #94: when the default branch already holds the rendered content nothing is proposed, with or without --force,
 // and a closed PR is not reported as "target not updated" because the file is current.
 func TestContentAlreadyCurrentOpensNothing(t *testing.T) {
