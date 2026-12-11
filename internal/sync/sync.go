@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	gosync "sync"
@@ -25,12 +24,44 @@ import (
 	"github.com/SteerSpec/strspc-sync/internal/template"
 )
 
+// Status is the outcome of a sync run (SYNCOP-010). A run is synchronous and is never reported while it is still
+// in progress, so it has only these two values.
+type Status string
+
+const (
+	// StatusCompleted is a run that finished, possibly with errors on some targets.
+	StatusCompleted Status = "completed"
+	// StatusFailed is a run that could not start, or that had errors and created or updated no PR.
+	StatusFailed Status = "failed"
+)
+
+// Trigger is what started a sync run (SYNCOP-003).
+type Trigger string
+
+const (
+	// TriggerPush is a run started by a push to the central repository.
+	TriggerPush Trigger = "push"
+	// TriggerManual is a run started by hand: workflow_dispatch, a local invocation, or any other event.
+	TriggerManual Trigger = "manual"
+	// TriggerSchedule is a run started by a cron schedule.
+	TriggerSchedule Trigger = "schedule"
+)
+
+// Valid reports whether t is one of the three triggers a run may have.
+func (t Trigger) Valid() bool {
+	switch t {
+	case TriggerPush, TriggerManual, TriggerSchedule:
+		return true
+	}
+	return false
+}
+
 // Result represents the outcome of a sync operation.
 type Result struct {
 	ID        string    `json:"id"`
-	Trigger   string    `json:"trigger"`
+	Trigger   Trigger   `json:"trigger"`
 	Timestamp time.Time `json:"timestamp"`
-	Status    string    `json:"status"`
+	Status    Status    `json:"status"`
 	// ReposTargeted is how many repositories the targets section resolved
 	// to after include, exclude, topics and the --target-filter. Zero means
 	// the token could not list the organization or nothing matched, which
@@ -60,7 +91,9 @@ type Options struct {
 	TargetFilter   string
 	TemplateFilter string
 	Force          bool
-	Trigger        string
+	// Trigger is what started the run. Empty means TriggerManual; any other value outside the three triggers is
+	// rejected before the run starts.
+	Trigger Trigger
 }
 
 // Syncer orchestrates template synchronization across repositories.
@@ -92,27 +125,45 @@ func New(cfg *config.SyncConfig, ghClient *gh.Client, centralOwner, centralRepo 
 
 // Run executes the sync operation.
 func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
+	trigger := opts.Trigger
+	if trigger == "" {
+		trigger = TriggerManual
+	}
+	if !trigger.Valid() {
+		// No run starts, so there is no Result to report a trigger outside the three.
+		return nil, fmt.Errorf("invalid trigger %q: must be one of %q, %q, %q",
+			trigger, TriggerPush, TriggerManual, TriggerSchedule)
+	}
 	result := &Result{
 		ID:        uuid.New().String(),
-		Trigger:   opts.Trigger,
+		Trigger:   trigger,
 		Timestamp: time.Now().UTC(),
+	}
+
+	// Parse the filters before any API call, so a malformed glob fails fast.
+	targetFilter, err := registry.ParseFilter(opts.TargetFilter)
+	if err != nil {
+		result.Status = StatusFailed
+		return result, fmt.Errorf("--target-filter: %w", err)
+	}
+	templateFilter, err := registry.ParseFilter(opts.TemplateFilter)
+	if err != nil {
+		result.Status = StatusFailed
+		return result, fmt.Errorf("--template-filter: %w", err)
 	}
 
 	// Resolve targets
 	targets, err := s.reg.Resolve(ctx, s.cfg.Targets, s.cfg.Variables)
 	if err != nil {
-		result.Status = "failed"
+		result.Status = StatusFailed
 		return result, fmt.Errorf("resolving targets: %w", err)
 	}
 
-	// Filter targets
-	if opts.TargetFilter != "" {
-		targets = filterTargets(targets, opts.TargetFilter)
-	}
+	targets = filterTargets(targets, targetFilter)
 	result.ReposTargeted = len(targets)
 	if len(targets) == 0 {
-		sslog.L().Warn("no target repositories resolved; check that the token can list the organization's repositories (a fine-grained PAT only sees the organization it was issued for) and that targets.include matches",
-			"operation", "sync", "include", s.cfg.Targets.Include, "target_filter", opts.TargetFilter)
+		sslog.L().Warn("--target-filter matched none of the resolved target repositories (Resolve fails on an empty registry)",
+			"operation", "sync", "target_filter", opts.TargetFilter)
 	} else {
 		names := make([]string, 0, len(targets))
 		for _, t := range targets {
@@ -133,26 +184,33 @@ func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
 		s.stateLoaded = fp
 	}
 
-	// Filter templates
-	templates := s.cfg.Templates
-	if opts.TemplateFilter != "" {
-		templates = filterTemplates(templates, opts.TemplateFilter)
-	}
+	templates := filterTemplates(s.cfg.Templates, templateFilter)
 
 	dryRun := opts.DryRun || s.cfg.Sync.DryRun
 
-	// Build work items
+	// Build work items: one per target and template, or with pr-grouping "repo" one per target carrying all of its
+	// templates (SYNCCFG-031).
 	type workItem struct {
-		target   registry.ResolvedTarget
-		template config.TemplateConfig
+		target    registry.ResolvedTarget
+		templates []config.TemplateConfig
 	}
+	bundled := s.cfg.Sync.PRGrouping == config.PRGroupingRepo
 	var items []workItem
 	for _, target := range targets {
+		var applied []config.TemplateConfig
 		for _, tmpl := range templates {
-			if !shouldApplyTemplate(target, tmpl.ID) {
-				continue
+			if shouldApplyTemplate(target, tmpl.ID) {
+				applied = append(applied, tmpl)
 			}
-			items = append(items, workItem{target: target, template: tmpl})
+		}
+		switch {
+		case len(applied) == 0:
+		case bundled:
+			items = append(items, workItem{target: target, templates: applied})
+		default:
+			for _, tmpl := range applied {
+				items = append(items, workItem{target: target, templates: []config.TemplateConfig{tmpl}})
+			}
 		}
 	}
 
@@ -174,22 +232,40 @@ func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			rr := s.syncOne(ctx, it.target, it.template, dryRun, opts.Force)
+			var rrs []RepoResult
+			if bundled {
+				rrs = s.syncBundle(ctx, it.target, it.templates, dryRun, opts.Force)
+			} else {
+				rrs = []RepoResult{s.syncOne(ctx, it.target, it.templates[0], dryRun, opts.Force)}
+			}
 
 			mu.Lock()
-			results = append(results, rr)
+			results = append(results, rrs...)
 			mu.Unlock()
 		}(item)
 	}
 	wg.Wait()
 
-	// Tally results
+	// Tally results. The templates of a repo-mode PR each have a result naming it; the PR is counted once.
+	counted := make(map[string]bool)
+	firstForPR := func(rr RepoResult) bool {
+		key := fmt.Sprintf("%s#%d", rr.Repo, rr.PRNumber)
+		if rr.PRNumber == 0 || !counted[key] {
+			counted[key] = true
+			return true
+		}
+		return false
+	}
 	for _, rr := range results {
 		switch rr.Status {
 		case "created":
-			result.PRsCreated++
+			if firstForPR(rr) {
+				result.PRsCreated++
+			}
 		case "updated":
-			result.PRsUpdated++
+			if firstForPR(rr) {
+				result.PRsUpdated++
+			}
 		case "skipped":
 			result.ReposSkipped++
 		case "error":
@@ -197,14 +273,10 @@ func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
 		}
 	}
 	result.RepoResults = results
-	result.Status = "completed"
-	if result.Errors > 0 && result.PRsCreated == 0 && result.PRsUpdated == 0 {
-		result.Status = "failed"
-	}
 
 	// Save state back (skip on dry run).
 	//
-	// A sync that cannot record its results has violated SYNCOP-008 ("MUST
+	// A sync that cannot record its results has violated SYNCOP-009 ("MUST
 	// record results in the DeploymentState"), and every later run depends on
 	// that state: without it the hash check never skips, and monitor and
 	// conflict have nothing to compare against. This used to be logged at WARN
@@ -215,6 +287,12 @@ func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
 				"operation", "sync", "err", err)
 			result.Errors++
 		}
+	}
+
+	// Decided after the state write, so a run whose only error is failing to record its results is not completed.
+	result.Status = StatusCompleted
+	if result.Errors > 0 && result.PRsCreated == 0 && result.PRsUpdated == 0 {
+		result.Status = StatusFailed
 	}
 
 	return result, nil
@@ -247,27 +325,56 @@ func (s *Syncer) resolveSource(tmpl config.TemplateConfig, visibility string) (t
 	return templateSource{owner: owner, repo: repo, path: srcPath}, nil
 }
 
-func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tmpl config.TemplateConfig, dryRun, force bool) RepoResult {
-	rr := RepoResult{
-		Repo:       target.Repo,
-		TemplateID: tmpl.ID,
-	}
+// rendering is one template rendered for one target, with what the deployment state recorded for it.
+type rendering struct {
+	src             templateSource
+	existing        []byte // the destination's content the template was rendered onto
+	destExists      bool
+	rendered        []byte
+	contentHash     string
+	managed         managedSections
+	prev            *state.TemplateState
+	previousVersion string
+}
 
+// inSync reports whether the destination already holds the rendered content: there is nothing to propose. A missing
+// file never counts as current, even when the template renders to nothing.
+func (r rendering) inSync() bool {
+	return r.destExists && bytes.Equal(r.rendered, r.existing)
+}
+
+func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tmpl config.TemplateConfig, dryRun, force bool) RepoResult {
+	r, failed := s.render(ctx, target, tmpl, nil)
+	if failed != nil {
+		return *failed
+	}
+	return s.syncRendered(ctx, target, tmpl, r, dryRun, force)
+}
+
+// render reads tmpl's source and the target's destination and renders it. rendered maps destinations to content an
+// earlier template of the same repo-mode bundle already rendered: it replaces the default branch's content of that
+// destination, so templates sharing a destination are rendered one onto the other. A non-nil RepoResult means the
+// template cannot be delivered (an error, or a symlinked destination it skips).
+func (s *Syncer) render(ctx context.Context, target registry.ResolvedTarget, tmpl config.TemplateConfig,
+	rendered map[string][]byte,
+) (rendering, *RepoResult) {
+	rr := RepoResult{Repo: target.Repo, TemplateID: tmpl.ID}
+	fail := func(format string, args ...any) (rendering, *RepoResult) {
+		rr.Status = "error"
+		rr.Error = fmt.Sprintf(format, args...)
+		return rendering{}, &rr
+	}
 	owner, repo := splitRepo(target.Repo)
 
 	// Read the template source for this target's visibility; a bare path is
 	// relative to the central repo.
 	src, err := s.resolveSource(tmpl, target.Visibility)
 	if err != nil {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("resolving template source: %v", err)
-		return rr
+		return fail("resolving template source: %v", err)
 	}
 	templateContent, _, err := s.ghClient.Repos.GetFileContent(ctx, src.owner, src.repo, src.path, "")
 	if err != nil {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("reading template source: %v", err)
-		return rr
+		return fail("reading template source: %v", err)
 	}
 
 	// Merge variables: global < target < template
@@ -290,9 +397,7 @@ func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tm
 	// as a regular file, so the content alone never shows it (GH #82).
 	isLink, err := s.ghClient.Repos.IsSymlink(ctx, owner, repo, tmpl.Destination, target.DefaultBranch)
 	if err != nil {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("checking destination type: %v", err)
-		return rr
+		return fail("checking destination type: %v", err)
 	}
 	if isLink {
 		// Writing through the Contents API would store the rendered template as the
@@ -301,34 +406,30 @@ func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tm
 			"operation", "sync", "template_id", tmpl.ID, "repo", target.Repo, "destination", tmpl.Destination)
 		rr.Status = "skipped"
 		rr.Error = fmt.Sprintf("destination %s is a symlink; point the template at the real file", tmpl.Destination)
-		return rr
+		return rendering{}, &rr
 	}
 
 	// Read existing file from target repo. Only a 404 means it does not exist yet: after any other failure the
 	// marker strategy would see an empty file and render the bare template over the whole destination.
-	existingContent, _, err := s.ghClient.Repos.GetFileContent(ctx, owner, repo, tmpl.Destination, target.DefaultBranch)
-	destExists := err == nil
-	if err != nil && !isNotFound(err) {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("reading existing %s: %v", tmpl.Destination, err)
-		return rr
+	existingContent, destExists := rendered[tmpl.Destination]
+	if !destExists {
+		existingContent, _, err = s.ghClient.Repos.GetFileContent(ctx, owner, repo, tmpl.Destination, target.DefaultBranch)
+		destExists = err == nil
+		if err != nil && !isNotFound(err) {
+			return fail("reading existing %s: %v", tmpl.Destination, err)
+		}
 	}
 
 	// Render template
-	rendered, err := template.Render(template.Strategy(tmpl.Strategy), templateContent, existingContent, vars)
+	out, err := template.Render(template.Strategy(tmpl.Strategy), templateContent, existingContent, vars)
 	if err != nil {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("rendering template: %v", err)
-		return rr
+		return fail("rendering template: %v", err)
 	}
 
 	// Compute hash
-	contentHash := hash.HashBytes(rendered)
-	managed, err := markerSections(tmpl, templateContent, rendered)
+	managed, err := markerSections(tmpl, templateContent, out)
 	if err != nil {
-		rr.Status = "error"
-		rr.Error = fmt.Sprintf("reading managed sections: %v", err)
-		return rr
+		return fail("reading managed sections: %v", err)
 	}
 
 	// What the deployment state last recorded for this repo/template. Read
@@ -337,26 +438,58 @@ func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tm
 	s.stateMu.Lock()
 	prev := s.state.GetTemplateState(target.Repo, tmpl.ID)
 	s.stateMu.Unlock()
-	previousVersion := baselineVersion(prev, tmpl.Version)
 
-	// The default branch already holds the rendered content: there is nothing to propose, whatever the state or
-	// --force say. Without this, a forced run opened empty PRs for content that was already merged (GH #94), and
-	// a closed PR was reported as "target not updated" although the file is current. A missing file never counts
-	// as current, even when the template renders to nothing.
-	if destExists && bytes.Equal(rendered, existingContent) {
-		rr.Status = "skipped"
-		if !dryRun {
-			// Bring the recorded PR status up to date first (GH #56), then the version and hash.
-			s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, prev)
-			s.recordInSync(target.Repo, tmpl, contentHash, managed)
-		}
+	return rendering{
+		src: src, existing: existingContent, destExists: destExists, rendered: out, contentHash: hash.HashBytes(out),
+		managed: managed, prev: prev, previousVersion: baselineVersion(prev, tmpl.Version),
+	}, nil
+}
+
+// markInSync handles a template whose destination already holds its render (r.inSync): nothing to propose, whatever
+// the state or --force say. Without this, a forced run opened empty PRs for content that was already merged (GH #94),
+// and a closed PR was reported as "target not updated" although the file is current.
+func (s *Syncer) markInSync(ctx context.Context, target registry.ResolvedTarget, tmpl config.TemplateConfig,
+	r rendering, dryRun bool, rr *RepoResult,
+) {
+	rr.Status = "skipped"
+	if dryRun {
+		return
+	}
+	owner, repo := splitRepo(target.Repo)
+	// Bring the recorded PR status up to date first (GH #56), then the version and hash. A recorded PR still open
+	// gets its label back if it lacks it.
+	status, pr := s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, r.prev)
+	s.repairPRLabel(ctx, owner, repo, status, pr, rr)
+	s.recordInSync(target.Repo, tmpl, r.contentHash, r.managed)
+}
+
+// syncRendered proposes a rendered template in its own SyncPullRequest (pr-grouping "template").
+func (s *Syncer) syncRendered(ctx context.Context, target registry.ResolvedTarget, tmpl config.TemplateConfig,
+	r rendering, dryRun, force bool,
+) RepoResult {
+	rr := RepoResult{Repo: target.Repo, TemplateID: tmpl.ID}
+	owner, repo := splitRepo(target.Repo)
+	src, rendered, contentHash, managed, prev, previousVersion :=
+		r.src, r.rendered, r.contentHash, r.managed, r.prev, r.previousVersion
+
+	if r.inSync() {
+		s.markInSync(ctx, target, tmpl, r, dryRun, &rr)
 		return rr
 	}
 
-	// Check state - skip if hash matches and not forced
-	if !force && prev != nil && prev.Hash == contentHash {
+	// Check state - skip if hash matches and not forced. A record whose PR sync closed as stale is proposed again.
+	if !force && prev != nil && prev.Hash == contentHash && prev.PRStatus != prSuperseded {
 		rr.Status = "skipped"
-		if s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, prev) == "closed" {
+		var status string
+		if dryRun {
+			// A dry run writes nothing (SYNCOP-009): the PR is looked up, the record is left as it is.
+			status, _ = s.lookupPRStatus(ctx, owner, repo, prev)
+		} else {
+			var pr *gh.PullRequest
+			status, pr = s.refreshPRStatus(ctx, owner, repo, target.Repo, tmpl.ID, prev)
+			s.repairPRLabel(ctx, owner, repo, status, pr, &rr)
+		}
+		if status == "closed" {
 			// The recorded PR was closed without merging, so the repo does not have this content. Retrying on
 			// every run would reopen a PR someone declined on purpose; say so and leave the retry to --force
 			// (GH #91).
@@ -426,67 +559,19 @@ func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tm
 		return rr
 	}
 
-	// Find existing PR by its exact head branch. The label is not part of the
-	// lookup: a PR whose label request failed must still be found on a retry.
-	prLabel := s.cfg.Sync.PRLabel
-	existingPRs, _ := s.ghClient.PullRequests.List(ctx, owner, repo, &gh.PullRequestListOptions{
-		State: "open",
-		Head:  owner + ":" + branchName,
-	})
-
 	prTitle := updateMessage(s.prTitlePrefix(), tmpl.ID, tmpl.Version)
 	prBody := s.prBody(tmpl, src, previousVersion, contentHash)
-
-	var pr *gh.PullRequest
-	for _, existing := range existingPRs {
-		if existing.Head == branchName {
-			pr = existing
-			break
-		}
+	pr, status, errMsg := s.upsertPR(ctx, owner, repo, branchName, target.DefaultBranch, prTitle, prBody)
+	rr.Status, rr.Error = status, errMsg
+	if pr == nil {
+		return rr
 	}
-	if pr != nil {
-		// Update existing PR
-		err = s.ghClient.PullRequests.Update(ctx, owner, repo, pr.Number, &gh.PullRequestUpdate{
-			Title: &prTitle,
-			Body:  &prBody,
-		})
-		if err != nil {
-			rr.Status = "error"
-			rr.Error = fmt.Sprintf("updating PR: %v", err)
-			return rr
-		}
-		rr.Status = "updated"
-		rr.PRNumber = pr.Number
-		rr.PRURL = pr.URL
-	} else {
-		// Create new PR
-		pr, err = s.ghClient.PullRequests.Create(ctx, owner, repo, &gh.PullRequestCreate{
-			Title:  prTitle,
-			Body:   prBody,
-			Head:   branchName,
-			Base:   target.DefaultBranch,
-			Labels: []string{prLabel},
-		})
-		if err != nil && pr == nil {
-			rr.Status = "error"
-			rr.Error = fmt.Sprintf("creating PR: %v", err)
-			return rr
-		}
-		if err != nil {
-			// The PR exists but could not be labeled. Keep it so it is recorded in
-			// the deployment state instead of orphaned and re-created on the next run.
-			sslog.L().Warn("PR created but not labeled",
-				"operation", "sync", "template_id", tmpl.ID, "repo", target.Repo,
-				"pr_number", pr.Number, "error", err.Error())
-		}
-		rr.Status = "created"
-		rr.PRNumber = pr.Number
-		rr.PRURL = pr.URL
-	}
+	rr.PRNumber = pr.Number
+	rr.PRURL = pr.URL
 
 	// Close stale PRs if configured
-	if s.cfg.Sync.CloseStalePRs != nil && *s.cfg.Sync.CloseStalePRs {
-		s.closeStalePRs(ctx, owner, repo, tmpl.ID, pr.Number, prLabel)
+	if s.closeStale() {
+		s.closeStalePRs(ctx, owner, repo, target.Repo, []string{tmpl.ID}, pr.Number)
 	}
 
 	// Update deployment state
@@ -506,38 +591,140 @@ func (s *Syncer) syncOne(ctx context.Context, target registry.ResolvedTarget, tm
 	return rr
 }
 
+// upsertPR updates the open SyncPullRequest on branch, or opens one against base (SYNCPR-005, SYNCPR-009), and labels
+// it (SYNCPR-004). status is "created", "updated" or "error". pr is nil when there is no PR to record: the lookup or
+// the update failed, or the PR could not be created. A PR that exists but could not be labeled is returned with
+// status "error".
+func (s *Syncer) upsertPR(ctx context.Context, owner, repo, branch, base, title, body string,
+) (pr *gh.PullRequest, status, errMsg string) {
+	// Find existing PR by its exact head branch. The label is not part of the
+	// lookup: a PR whose label request failed must still be found on a retry.
+	prLabel := s.cfg.Sync.PRLabel
+	existingPRs, err := s.ghClient.PullRequests.List(ctx, owner, repo, &gh.PullRequestListOptions{
+		State: "open",
+		Head:  owner + ":" + branch,
+	})
+	if err != nil {
+		// Without the lookup an open PR cannot be told apart from none, and
+		// creating one could duplicate it (SYNCPR-005). The branch holds the
+		// commit, so the next run finds and updates the PR.
+		return nil, "error", fmt.Sprintf("listing open PRs: %v", err)
+	}
+
+	for _, existing := range existingPRs {
+		if existing.Head == branch {
+			pr = existing
+			break
+		}
+	}
+	if pr != nil {
+		// Update existing PR
+		err = s.ghClient.PullRequests.Update(ctx, owner, repo, pr.Number, &gh.PullRequestUpdate{
+			Title: &title,
+			Body:  &body,
+		})
+		if err != nil {
+			return nil, "error", fmt.Sprintf("updating PR: %v", err)
+		}
+		// A sync PR carries the label (SYNCPR-004): one whose label call failed when it was created, or whose label
+		// was removed, gets it back here.
+		if !hasLabel(pr.Labels, prLabel) {
+			if err := s.ghClient.PullRequests.AddLabels(ctx, owner, repo, pr.Number, []string{prLabel}); err != nil {
+				return pr, "error", fmt.Sprintf("PR #%d updated but not labeled %q: %v", pr.Number, prLabel, err)
+			}
+		}
+		return pr, "updated", ""
+	}
+
+	// Create new PR
+	pr, err = s.ghClient.PullRequests.Create(ctx, owner, repo, &gh.PullRequestCreate{
+		Title:  title,
+		Body:   body,
+		Head:   branch,
+		Base:   base,
+		Labels: []string{prLabel},
+	})
+	if err != nil && pr == nil {
+		return nil, "error", fmt.Sprintf("creating PR: %v", err)
+	}
+	if err != nil {
+		// The PR exists but could not be labeled (SYNCPR-004). It is an error, so the run fails, but the PR is
+		// still recorded in the deployment state, so the next run finds it by its head branch, updates it and
+		// labels it instead of creating another.
+		return pr, "error", fmt.Sprintf("PR #%d created but not labeled %q: %v", pr.Number, prLabel, err)
+	}
+	return pr, "created", ""
+}
+
+// closeStale reports whether sync closes the PRs a new or updated one replaces (close-stale-prs, default true).
+func (s *Syncer) closeStale() bool {
+	return s.cfg.Sync.CloseStalePRs != nil && *s.cfg.Sync.CloseStalePRs
+}
+
 // refreshPRStatus brings a recorded pr_status up to date once the target is
 // in sync: the PR has usually been merged by then, but the state only ever
 // recorded "open" at creation time (GH #56). Only "merged" is terminal; an
 // unmerged "closed" PR can be reopened and merged later, so it is looked up
 // again. Best-effort: a lookup failure leaves the state as it was. It returns
-// the status the state holds afterwards.
-func (s *Syncer) refreshPRStatus(ctx context.Context, owner, repo, fullName, templateID string, prev *state.TemplateState) string {
-	if prev == nil || prev.PRNumber == 0 || prev.PRStatus == "merged" {
+// the status the state holds afterwards, and the PR it looked up (nil when it
+// looked none up).
+func (s *Syncer) refreshPRStatus(ctx context.Context, owner, repo, fullName, templateID string, prev *state.TemplateState) (string, *gh.PullRequest) {
+	if prev == nil || prev.PRNumber == 0 || prev.PRStatus == "merged" || prev.PRStatus == prSuperseded {
 		if prev == nil {
-			return ""
+			return "", nil
 		}
-		return prev.PRStatus
+		return prev.PRStatus, nil
 	}
 	pr, err := s.ghClient.PullRequests.Get(ctx, owner, repo, prev.PRNumber)
 	if err != nil || pr == nil {
-		return prev.PRStatus
+		return prev.PRStatus, nil
 	}
 	status := pr.State // "open" or "closed"
 	if pr.State == "closed" && pr.Merged {
 		status = "merged"
 	}
 	if status == prev.PRStatus {
-		return status
+		return status, pr
+	}
+	// Update the record as it is now, not prev: another template's PR may have superseded this one since prev was
+	// read (closeStalePRs), and the GitHub status "closed" must not hide that sync closed it.
+	s.stateMu.Lock()
+	cur := s.state.GetTemplateState(fullName, templateID)
+	if cur != nil && cur.PRNumber != prev.PRNumber {
+		// The record already names another PR: this status is not its.
+		s.stateMu.Unlock()
+		return status, pr
+	}
+	if cur != nil && cur.PRStatus == prSuperseded {
+		s.stateMu.Unlock()
+		return prSuperseded, pr
 	}
 	updated := *prev
+	if cur != nil {
+		updated = *cur
+	}
 	updated.PRStatus = status
-	s.stateMu.Lock()
 	s.state.SetTemplateState(fullName, templateID, updated)
 	s.stateMu.Unlock()
 	sslog.L().Info("deployment state: pull request status updated",
 		"operation", "sync", "repo", fullName, "template_id", templateID, "pr", prev.PRNumber, "pr_status", status)
-	return status
+	return status, pr
+}
+
+// repairPRLabel gives a recorded sync PR that is still open its label back when it lacks it (SYNCPR-004): its label
+// call failed when it was created, or the label was removed. There may be nothing new to propose. A failure makes
+// rr an error. status and pr are what refreshPRStatus returned; pr is nil when it looked none up.
+func (s *Syncer) repairPRLabel(ctx context.Context, owner, repo, status string, pr *gh.PullRequest, rr *RepoResult) {
+	label := s.cfg.Sync.PRLabel
+	if status != "open" || pr == nil || hasLabel(pr.Labels, label) {
+		return
+	}
+	rr.PRNumber = pr.Number
+	rr.PRURL = pr.URL
+	if err := s.ghClient.PullRequests.AddLabels(ctx, owner, repo, pr.Number, []string{label}); err != nil {
+		rr.Status = "error"
+		rr.Error = fmt.Sprintf("PR #%d not labeled %q: %v", pr.Number, label, err)
+	}
 }
 
 // recordInSync records that the default branch already carries the rendered content, so the hash gate and the
@@ -644,7 +831,7 @@ func (s *Syncer) deleteEmptyBranch(ctx context.Context, owner, repo, fullName, b
 // legacyTitlePrefix is the title prefix earlier releases generated
 // ("[SteerSpec] Update <template-id>"). closeStalePRs still recognises it so
 // PRs opened by an older release are closed when a newer version PR
-// supersedes them (SYNCPR-006).
+// supersedes them (SYNCPR-007).
 const legacyTitlePrefix = "[SteerSpec] Update "
 
 func (s *Syncer) commitPrefix() string {
@@ -672,8 +859,13 @@ func updateMessage(prefix, templateID, version string) string {
 // format. The current form matches up to and including " to " so that
 // "claude-md" does not claim PRs for "claude-md-extra".
 func isSyncPRForTemplate(title, prefix, templateID string) bool {
-	return strings.HasPrefix(title, prefix+": update "+templateID+" to ") ||
-		strings.HasPrefix(title, legacyTitlePrefix+templateID)
+	if strings.HasPrefix(title, prefix+": update "+templateID+" to ") {
+		return true
+	}
+	// The legacy form ends at the template ID or continues after a space, so
+	// "claude-md" does not claim "[SteerSpec] Update claude-md-extra".
+	rest, ok := strings.CutPrefix(title, legacyTitlePrefix+templateID)
+	return ok && (rest == "" || strings.HasPrefix(rest, " "))
 }
 
 // serverURL is the web (not API) base of the GitHub instance, used for links
@@ -692,6 +884,34 @@ func serverURL() string {
 // history there and the diff link points at the source as rendered; the diff
 // of the rendered result is the PR itself.
 func (s *Syncer) prBody(tmpl config.TemplateConfig, src templateSource, previousVersion, contentHash string) string {
+	var b strings.Builder
+	b.WriteString("## SteerSpec Sync\n\n")
+	writeTemplateSection(&b, tmpl, src, previousVersion, contentHash)
+	b.WriteString("This PR was automatically generated by SteerSpec Sync. Edits to the managed file are overwritten ")
+	b.WriteString("by the next sync; drift is reported by `strspc monitor`.\n")
+	return b.String()
+}
+
+// bundleBody renders the body of a repo-mode SyncPullRequest: one section per template, each with the fields of
+// SYNCPR-003 (SYNCPR-011).
+func bundleBody(members []bundleMember) string {
+	var b strings.Builder
+	b.WriteString("## SteerSpec Sync\n\n")
+	fmt.Fprintf(&b, "Updates %d templates in this repository.\n\n", len(members))
+	for _, m := range members {
+		fmt.Fprintf(&b, "### %#q\n\n", m.tmpl.ID)
+		writeTemplateSection(&b, m.tmpl, m.r.src, m.r.previousVersion, m.r.contentHash)
+	}
+	b.WriteString("This PR was automatically generated by SteerSpec Sync. Edits to the managed files are overwritten ")
+	b.WriteString("by the next sync; drift is reported by `strspc monitor`.\n")
+	return b.String()
+}
+
+// writeTemplateSection writes what SYNCPR-003 requires for one template: its previous and new versions, a changelog
+// and a diff link.
+func writeTemplateSection(b *strings.Builder, tmpl config.TemplateConfig, src templateSource,
+	previousVersion, contentHash string,
+) {
 	previous := "none (first deployment)"
 	if previousVersion != "" {
 		previous = fmt.Sprintf("%#q", previousVersion)
@@ -699,20 +919,15 @@ func (s *Syncer) prBody(tmpl config.TemplateConfig, src templateSource, previous
 	sourceRepo := fmt.Sprintf("%s/%s/%s", serverURL(), src.owner, src.repo)
 	sourcePath := escapePath(src.path)
 
-	var b strings.Builder
-	b.WriteString("## SteerSpec Sync\n\n")
-	fmt.Fprintf(&b, "Updates %#q from template %#q in [%s/%s](%s).\n\n",
+	fmt.Fprintf(b, "Updates %#q from template %#q in [%s/%s](%s).\n\n",
 		tmpl.Destination, tmpl.ID, src.owner, src.repo, sourceRepo)
 	b.WriteString("| | |\n|---|---|\n")
-	fmt.Fprintf(&b, "| Previous version | %s |\n", previous)
-	fmt.Fprintf(&b, "| New version | %#q |\n", tmpl.Version)
-	fmt.Fprintf(&b, "| Content hash | %#q |\n\n", contentHash)
-	fmt.Fprintf(&b, "- **Changelog:** [commit history of %#q](%s/commits/HEAD/%s)\n", src.path, sourceRepo, sourcePath)
-	fmt.Fprintf(&b, "- **Diff:** [template source](%s/blob/HEAD/%s); the rendered change is this PR's **Files changed** tab\n\n",
+	fmt.Fprintf(b, "| Previous version | %s |\n", previous)
+	fmt.Fprintf(b, "| New version | %#q |\n", tmpl.Version)
+	fmt.Fprintf(b, "| Content hash | %#q |\n\n", contentHash)
+	fmt.Fprintf(b, "- **Changelog:** [commit history of %#q](%s/commits/HEAD/%s)\n", src.path, sourceRepo, sourcePath)
+	fmt.Fprintf(b, "- **Diff:** [template source](%s/blob/HEAD/%s); the rendered change is this PR's **Files changed** tab\n\n",
 		sourceRepo, sourcePath)
-	b.WriteString("This PR was automatically generated by SteerSpec Sync. Edits to the managed file are overwritten ")
-	b.WriteString("by the next sync; drift is reported by `strspc monitor`.\n")
-	return b.String()
 }
 
 // baselineVersion is the version a sync PR reports as previous (SYNCPR-003).
@@ -747,7 +962,8 @@ func escapePath(p string) string {
 // must not claim "steerspec-sync/guide/team/1.0.0" (template "guide/team").
 func isSyncBranchForTemplate(head, templateID string) bool {
 	rest, ok := strings.CutPrefix(head, "steerspec-sync/"+templateID+"/")
-	return ok && rest != "" && !strings.Contains(rest, "/")
+	// A version is a semver and always holds a ".": a template with id "repo" does not claim a bundle branch.
+	return ok && rest != "" && !strings.Contains(rest, "/") && !isBundleBranch(head)
 }
 
 // getBaseSHA resolves the branch a sync branch should be cut from to a commit
@@ -764,43 +980,83 @@ func (s *Syncer) getBaseSHA(ctx context.Context, owner, repo, branch string) (st
 	return s.ghClient.Repos.GetBranchSHA(ctx, owner, repo, branch)
 }
 
-func (s *Syncer) closeStalePRs(ctx context.Context, owner, repo, templateID string, currentPR int, label string) {
+// closeStalePRs closes the open sync PRs that currentPR replaces (SYNCPR-010): every repo-mode PR other than
+// currentPR, and every per-template PR for one of templateIDs, the templates currentPR carries. In template mode
+// that is the other versions' PRs for the template and every bundle; in repo mode it is the older bundles and the
+// per-template PRs for the templates the bundle carries. They are found by head branch or generated title, not by
+// label: a PR whose label failed to apply or was removed is still a stale PR.
+//
+// A closed bundle may also carry templates currentPR does not, whose records still name it. They are marked
+// superseded, so the next run proposes them again instead of reporting a PR closed without merging.
+func (s *Syncer) closeStalePRs(ctx context.Context, owner, repo, fullName string, templateIDs []string, currentPR int) {
 	prs, err := s.ghClient.PullRequests.List(ctx, owner, repo, &gh.PullRequestListOptions{
-		State:  "open",
-		Labels: []string{label},
+		State: "open",
 	})
 	if err != nil {
+		sslog.L().Warn("could not list open PRs to close stale ones",
+			"operation", "sync", "repo", fullName, "template_ids", templateIDs, "err", err)
 		return
 	}
 	prefix := s.prTitlePrefix()
 	for _, pr := range prs {
-		if pr.Number == currentPR {
+		if pr.Number == currentPR || !replaces(pr, prefix, templateIDs) {
 			continue
 		}
-		// The head branch is stable across title-prefix changes; the title
-		// match keeps closing PRs whose branch was named by an older release.
-		if isSyncBranchForTemplate(pr.Head, templateID) || isSyncPRForTemplate(pr.Title, prefix, templateID) {
-			_ = s.ghClient.PullRequests.Close(ctx, owner, repo, pr.Number)
+		if err := s.ghClient.PullRequests.Close(ctx, owner, repo, pr.Number); err != nil {
+			sslog.L().Warn("could not close stale sync PR",
+				"operation", "sync", "repo", fullName, "pr_number", pr.Number, "err", err)
+			continue
+		}
+		s.supersede(fullName, pr.Number)
+	}
+}
+
+// replaces reports whether a new or updated sync PR carrying templateIDs replaces pr: pr is a bundle, or a
+// per-template PR for one of them. The head branch is stable across title-prefix changes; the title match keeps
+// closing PRs whose branch was named by an older release.
+func replaces(pr *gh.PullRequest, prefix string, templateIDs []string) bool {
+	if isBundleBranch(pr.Head) {
+		return true
+	}
+	for _, id := range templateIDs {
+		if isSyncBranchForTemplate(pr.Head, id) || isSyncPRForTemplate(pr.Title, prefix, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// prSuperseded is the pr_status of a record whose sync PR sync itself closed as stale (SYNCPR-010). Unlike "closed",
+// which a person may have decided, it does not stop the next run from proposing the template again.
+const prSuperseded = "superseded"
+
+// supersede marks the records of fullName that name PR number as superseded. The PR that replaced it records its own
+// templates afterwards, so only templates it does not carry keep the mark.
+func (s *Syncer) supersede(fullName string, number int) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	for id, ts := range s.state.Repositories[fullName] {
+		if ts.PRNumber == number && ts.PRStatus != "merged" {
+			ts.PRStatus = prSuperseded
+			s.state.SetTemplateState(fullName, id, ts)
 		}
 	}
 }
 
-func filterTargets(targets []registry.ResolvedTarget, filter string) []registry.ResolvedTarget {
+func filterTargets(targets []registry.ResolvedTarget, filter registry.Filter) []registry.ResolvedTarget {
 	var filtered []registry.ResolvedTarget
 	for _, t := range targets {
-		matched, err := path.Match(filter, t.Repo)
-		if err == nil && matched {
+		if filter.Match(t.Repo) {
 			filtered = append(filtered, t)
 		}
 	}
 	return filtered
 }
 
-func filterTemplates(templates []config.TemplateConfig, filter string) []config.TemplateConfig {
+func filterTemplates(templates []config.TemplateConfig, filter registry.Filter) []config.TemplateConfig {
 	var filtered []config.TemplateConfig
 	for _, t := range templates {
-		matched, err := path.Match(filter, t.ID)
-		if err == nil && matched {
+		if filter.Match(t.ID) {
 			filtered = append(filtered, t)
 		}
 	}
@@ -860,4 +1116,9 @@ func splitRepo(fullName string) (owner, repo string) {
 		return parts[0], parts[1]
 	}
 	return fullName, ""
+}
+
+// hasLabel reports whether labels holds label; GitHub label names are case-insensitive.
+func hasLabel(labels []string, label string) bool {
+	return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, label) })
 }

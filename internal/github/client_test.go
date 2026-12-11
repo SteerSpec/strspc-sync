@@ -10,10 +10,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -418,6 +420,88 @@ func TestRateLimiterRetry(t *testing.T) {
 	}
 }
 
+// TestRateLimiterSecondary covers SYNCACT-009 for GitHub's secondary rate
+// limit: a 403 while requests remain, signalled by Retry-After or by the
+// message. A plain permission 403 is returned at once with its body intact.
+func TestRateLimiterSecondary(t *testing.T) {
+	cases := []struct {
+		name       string
+		retryAfter string
+		message    string
+		wantCalls  int32
+		wantStatus int
+	}{
+		{"retry-after header", "1", "forbidden", 2, http.StatusOK},
+		{"secondary message", "", "You have exceeded a secondary rate limit.", 2, http.StatusOK},
+		{"permission error", "", "Resource not accessible by integration", 1, http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) == 1 {
+					w.Header().Set("X-RateLimit-Remaining", "4000")
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprintf(w, `{"message":%q}`, tc.message) //nolint:errcheck // test handler write
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				fmt.Fprint(w, `{"ok":true}`) //nolint:errcheck // test handler write
+			})
+
+			c := testClient(t, mux)
+			resp, err := c.doRequest(context.Background(), http.MethodGet, c.baseURL+"/test", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close() //nolint:errcheck // test cleanup
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+			if got := calls.Load(); got != tc.wantCalls {
+				t.Fatalf("calls = %d, want %d", got, tc.wantCalls)
+			}
+			if tc.wantStatus == http.StatusForbidden {
+				body, _ := io.ReadAll(resp.Body)
+				if !strings.Contains(string(body), tc.message) {
+					t.Fatalf("body = %q, want the original message", body)
+				}
+			}
+		})
+	}
+}
+
+// A rate-limited POST is retried with its full body, not the drained reader
+// the first attempt left behind.
+func TestRateLimiterRetryResendsBody(t *testing.T) {
+	var bodies []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if len(bodies) == 1 {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	})
+
+	c := testClient(t, mux)
+	resp, err := c.doRequest(context.Background(), http.MethodPost, c.baseURL+"/test", strings.NewReader(`{"title":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // test cleanup
+	if len(bodies) != 2 || bodies[0] != `{"title":"x"}` || bodies[1] != bodies[0] {
+		t.Fatalf("bodies = %q, want the payload twice", bodies)
+	}
+}
+
 func TestRateLimiterExhausted(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
@@ -561,6 +645,57 @@ func TestRepoGetFileContentSymlink(t *testing.T) {
 	_, _, err := c.Repos.GetFileContent(context.Background(), "o", "r", "CLAUDE.md", "main")
 	if !errors.Is(err, ErrSymlink) {
 		t.Fatalf("expected ErrSymlink, got %v", err)
+	}
+}
+
+// ListFiles lists every file under a directory with one recursive Git Trees call, as paths from the repository root.
+// Directories and submodules are not files; a missing directory is an empty list; a truncated tree is an error.
+func TestRepoListFiles(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r/git/trees/HEAD:.claude", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("recursive") != "1" {
+			t.Errorf("expected recursive=1, got %q", r.URL.RawQuery)
+		}
+		json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // test handler write
+			"truncated": false,
+			"tree": []map[string]string{
+				{"path": "agents", "type": "tree"},
+				{"path": "agents/review.md", "type": "blob"},
+				{"path": "settings.json", "type": "blob"},
+				{"path": "vendor", "type": "commit"},
+			},
+		})
+	})
+	mux.HandleFunc("/repos/o/r/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // test handler write
+			"truncated": false,
+			"tree":      []map[string]string{{"path": "README.md", "type": "blob"}, {"path": "docs", "type": "tree"}},
+		})
+	})
+	mux.HandleFunc("/repos/o/r/git/trees/main:none", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"message":"Not Found"}`) //nolint:errcheck // test handler write
+	})
+	mux.HandleFunc("/repos/o/r/git/trees/main:big", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"truncated": true, "tree": []map[string]string{}}) //nolint:errcheck // test handler write
+	})
+	c := testClient(t, mux)
+
+	got, err := c.Repos.ListFiles(context.Background(), "o", "r", ".claude/", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{".claude/agents/review.md", ".claude/settings.json"}; !slices.Equal(got, want) {
+		t.Errorf("ListFiles = %v, want %v", got, want)
+	}
+	if got, err := c.Repos.ListFiles(context.Background(), "o", "r", "", "main"); err != nil || !slices.Equal(got, []string{"README.md"}) {
+		t.Errorf("the repository root must list root-relative paths, got %v, %v", got, err)
+	}
+	if got, err := c.Repos.ListFiles(context.Background(), "o", "r", "none", "main"); err != nil || len(got) != 0 {
+		t.Errorf("a missing directory must be an empty list, got %v, %v", got, err)
+	}
+	if _, err := c.Repos.ListFiles(context.Background(), "o", "r", "big", "main"); err == nil || !strings.Contains(err.Error(), "truncated") {
+		t.Errorf("a truncated tree must be an error, got %v", err)
 	}
 }
 
@@ -712,6 +847,37 @@ func TestPRCreateLabelFailure(t *testing.T) {
 	}
 }
 
+// AddLabels posts {"labels": [...]} to the issues labels endpoint of the PR, and reports a failed request.
+func TestPRAddLabels(t *testing.T) {
+	var got map[string][]string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r/issues/7/labels", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", r.Method)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decoding body: %v", err)
+		}
+		fmt.Fprint(w, `[{"name":"steerspec-sync"}]`) //nolint:errcheck // test handler write
+	})
+	mux.HandleFunc("/repos/o/r/issues/8/labels", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"message":"Resource not accessible"}`)) //nolint:errcheck // test handler write
+	})
+
+	c := testClient(t, mux)
+	if err := c.PullRequests.AddLabels(context.Background(), "o", "r", 7, []string{"steerspec-sync"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got["labels"]) != 1 || got["labels"][0] != "steerspec-sync" {
+		t.Errorf(`expected body {"labels":["steerspec-sync"]}, got %v`, got)
+	}
+	err := c.PullRequests.AddLabels(context.Background(), "o", "r", 8, []string{"steerspec-sync"})
+	if err == nil || !strings.Contains(err.Error(), "label PR o/r#8") {
+		t.Errorf("expected the failed label request to be reported, got %v", err)
+	}
+}
+
 func TestPRUpdate(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/pulls/1", func(w http.ResponseWriter, r *http.Request) {
@@ -847,7 +1013,7 @@ func TestIssueListFiltersPRs(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/issues", func(w http.ResponseWriter, r *http.Request) {
 		issues := []map[string]any{
-			{"number": 1, "title": "Real issue", "state": "open"},
+			{"number": 1, "title": "Real issue", "state": "open", "user": map[string]string{"type": "Bot"}, "author_association": "NONE"},
 			{"number": 2, "title": "Actually a PR", "state": "open", "pull_request": map[string]string{"url": "https://api.github.com/repos/o/r/pulls/2"}},
 		}
 		json.NewEncoder(w).Encode(issues) //nolint:errcheck // test handler write
@@ -863,6 +1029,9 @@ func TestIssueListFiltersPRs(t *testing.T) {
 	}
 	if issues[0].Number != 1 {
 		t.Fatalf("expected issue #1, got #%d", issues[0].Number)
+	}
+	if issues[0].AuthorType != "Bot" || issues[0].AuthorAssociation != "NONE" {
+		t.Fatalf("author = %q/%q, want Bot/NONE", issues[0].AuthorType, issues[0].AuthorAssociation)
 	}
 }
 
@@ -1278,5 +1447,130 @@ func TestRepoListByTopicRejectsEmptyOrg(t *testing.T) {
 	}
 	if called {
 		t.Error("an unscoped search was issued despite the empty org")
+	}
+}
+
+func TestIssueTrusted(t *testing.T) {
+	cases := []struct {
+		name string
+		iss  Issue
+		want bool
+	}{
+		{"labeled, outside author", Issue{Labels: []string{"steerspec-drift"}, AuthorType: "User", AuthorAssociation: "NONE"}, true},
+		{"bot", Issue{AuthorType: "Bot", AuthorAssociation: "NONE"}, true},
+		{"owner", Issue{AuthorType: "User", AuthorAssociation: "OWNER"}, true},
+		{"member", Issue{AuthorType: "User", AuthorAssociation: "MEMBER"}, true},
+		{"collaborator", Issue{AuthorType: "User", AuthorAssociation: "COLLABORATOR"}, true},
+		{"contributor", Issue{AuthorType: "User", AuthorAssociation: "CONTRIBUTOR"}, false},
+		{"outsider", Issue{AuthorType: "User", AuthorAssociation: "NONE"}, false},
+		{"other label", Issue{Labels: []string{"bug"}, AuthorType: "User", AuthorAssociation: "NONE"}, false},
+		{"label in other case", Issue{Labels: []string{"SteerSpec-Drift"}, AuthorType: "User", AuthorAssociation: "NONE"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.iss.Trusted("steerspec-drift"); got != tc.want {
+				t.Errorf("Trusted = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// When retries run out, the error keeps the status and GitHub's message.
+func TestRateLimiterExhaustedKeepsMessage(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"message":"API rate limit exceeded for installation"}`) //nolint:errcheck // test handler write
+	})
+
+	c := testClient(t, mux)
+	c.rateLimiter.maxRetries = 1
+	_, err := c.doRequest(context.Background(), http.MethodGet, c.baseURL+"/test", nil)
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("err = %v, want an *APIError", err)
+	}
+	if apiErr.StatusCode != http.StatusForbidden || apiErr.Message != "API rate limit exceeded for installation" {
+		t.Fatalf("APIError = %+v, want 403 with GitHub's message", apiErr)
+	}
+}
+
+// SYNCACT-009: the App token exchange retries a rate-limited response
+// instead of failing authentication at once.
+func TestNewClient_GithubApp_RetriesRateLimit(t *testing.T) {
+	_, pemStr := generateTestRSAKey(t)
+	orig := newAuthRateLimiter
+	newAuthRateLimiter = func() *rateLimiter {
+		rl := newRateLimiter()
+		rl.baseDelay = 10 * time.Millisecond
+		return rl
+	}
+	t.Cleanup(func() { newAuthRateLimiter = orig })
+
+	var tokenCalls atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/app/installations/42/access_tokens", func(w http.ResponseWriter, r *http.Request) {
+		if tokenCalls.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"message":"You have exceeded a secondary rate limit."}`) //nolint:errcheck // test handler write
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // test handler write
+			"token": "ghs_after_retry",
+			"permissions": map[string]string{
+				"contents": "write", "pull_requests": "write", "issues": "write", "metadata": "read",
+			},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITHUB_API_URL", srv.URL)
+
+	c, err := NewClient(AuthConfig{
+		Method:         "github-app",
+		AppID:          "12345",
+		PrivateKey:     pemStr,
+		InstallationID: "42",
+	})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if c.token != "ghs_after_retry" {
+		t.Fatalf("token = %q, want the one from the retried exchange", c.token)
+	}
+	if got := tokenCalls.Load(); got != 2 {
+		t.Fatalf("token exchange calls = %d, want 2", got)
+	}
+}
+
+func TestGetVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"visibility field", `{"visibility":"internal","private":true}`, "internal"},
+		{"public", `{"visibility":"public","private":false}`, "public"},
+		{"private flag only", `{"private":true}`, "private"},
+		{"public flag only", `{"private":false}`, "public"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("/repos/o/r", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, tc.body) //nolint:errcheck // test handler write
+			})
+			got, err := testClient(t, mux).Repos.GetVisibility(context.Background(), "o", "r")
+			if err != nil || got != tc.want {
+				t.Errorf("GetVisibility = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"message":"Resource not accessible by integration"}`) //nolint:errcheck // test handler write
+	})
+	if _, err := testClient(t, mux).Repos.GetVisibility(context.Background(), "o", "r"); err == nil {
+		t.Error("want an error for a 403")
 	}
 }

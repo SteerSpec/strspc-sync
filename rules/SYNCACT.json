@@ -6,9 +6,9 @@
     "description": "A GitHub Action that synchronizes templates from the central repository to target repositories."
   },
   "rule_set": {
-    "version": "0.1.5",
-    "timestamp": "2026-11-07T19:07:34Z",
-    "hash": "blake3:4732cd968cefa07c1d896275cf4bf2c2c88296489eadfab4287530fab8931198"
+    "version": "0.37.0",
+    "timestamp": "2026-11-26T10:27:10Z",
+    "hash": "blake3:b355b14e804687b266a93d70a257c0652e605e0ae970741bfe05d63dd40e7468"
   },
   "rules": [
     {
@@ -41,7 +41,7 @@
     {
       "id": "SYNCACT-004",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST read the SyncManifest to determine templates and targets.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "SYNCACT-005",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST resolve target repositories via the GitHub API using the ComponentRegistry.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -59,7 +59,7 @@
     {
       "id": "SYNCACT-006",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "For each target repository, MUST check the DeploymentState to determine if an update is needed.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -67,18 +67,18 @@
     },
     {
       "id": "SYNCACT-007",
-      "revision": 0,
-      "state": "D",
-      "body": "For each out-of-date target, MUST render the template using the configured strategy and create or update a SyncPullRequest.",
+      "revision": 1,
+      "state": "T",
+      "body": "For each out-of-date target, MUST render the template using the configured strategy and, unless the run is a dry run, create or update a SyncPullRequest.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
     },
     {
       "id": "SYNCACT-008",
-      "revision": 1,
-      "state": "D",
-      "body": "MUST NOT fail the entire workflow when a single target repository fails.",
+      "revision": 2,
+      "state": "I",
+      "body": "MUST continue processing the remaining target repositories when a single target repository fails, counting the failure in the `errors` output.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -86,7 +86,7 @@
     {
       "id": "SYNCACT-009",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST handle GitHub API rate limiting with exponential backoff.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -104,7 +104,7 @@
     {
       "id": "SYNCACT-011",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an input `dry-run` (boolean, default: false) which when true prevents any PRs from being created or updated.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -112,18 +112,18 @@
     },
     {
       "id": "SYNCACT-012",
-      "revision": 0,
-      "state": "D",
-      "body": "HAS an input `target-filter` (string, optional) to limit sync to repositories matching a glob pattern.",
+      "revision": 1,
+      "state": "I",
+      "body": "HAS an input `target-filter` (string, optional) to limit sync to repositories whose `owner/repo` matches any of a comma-separated list of glob patterns; a malformed pattern fails the run.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
     },
     {
       "id": "SYNCACT-013",
-      "revision": 0,
-      "state": "D",
-      "body": "HAS an input `template-filter` (string, optional) to limit sync to specific template identifiers.",
+      "revision": 1,
+      "state": "I",
+      "body": "HAS an input `template-filter` (string, optional) to limit sync to templates whose identifier matches any of a comma-separated list of glob patterns; a malformed pattern fails the run.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -131,7 +131,7 @@
     {
       "id": "SYNCACT-014",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an input `force` (boolean, default: false) which when true forces sync even if DeploymentState shows current version.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -140,7 +140,7 @@
     {
       "id": "SYNCACT-015",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an input `config-path` (string, default: \"steerspec-sync.yml\") to specify an alternate config file path.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -149,7 +149,7 @@
     {
       "id": "SYNCACT-016",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `prs-created` (integer) counting the number of new PRs created.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -158,7 +158,7 @@
     {
       "id": "SYNCACT-017",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `prs-updated` (integer) counting the number of existing PRs updated.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -166,18 +166,18 @@
     },
     {
       "id": "SYNCACT-018",
-      "revision": 0,
-      "state": "D",
-      "body": "HAS an output `repos-skipped` (integer) counting repositories that were already up to date.",
+      "revision": 1,
+      "state": "I",
+      "body": "HAS an output `repos-skipped` (integer) counting the repository and template pairs that sync left unchanged without an error: already up to date, a symlinked destination, or a dry run.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
     },
     {
       "id": "SYNCACT-019",
-      "revision": 0,
-      "state": "D",
-      "body": "HAS an output `errors` (integer) counting repositories that encountered errors.",
+      "revision": 1,
+      "state": "I",
+      "body": "HAS an output `errors` (integer) counting the repository and template pairs that failed, plus one when the DeploymentState could not be saved.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -185,7 +185,7 @@
     {
       "id": "SYNCACT-020",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `summary` (JSON string) containing a detailed summary of the sync operation including per-repo results.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -212,11 +212,20 @@
     {
       "id": "SYNCACT-023",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST isolate errors per target repository, continuing with the other targets when one fails.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-07",
       "supersedes": null
+    },
+    {
+      "id": "SYNCACT-024",
+      "revision": 0,
+      "state": "I",
+      "body": "For each out-of-date target, MUST render the template using the configured strategy and, unless the run is a dry run, create or update a SyncPullRequest, except for a symlinked destination, which is skipped and reported, and for unchanged content whose sync PR was closed without merging, which is reported and retried only when forced.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-26",
+      "supersedes": "SYNCACT-007"
     }
   ],
   "notes": [

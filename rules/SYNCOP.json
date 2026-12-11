@@ -6,9 +6,9 @@
     "description": "A single execution of the synchronization process."
   },
   "rule_set": {
-    "version": "0.1.3",
-    "timestamp": "2026-11-05T07:49:16Z",
-    "hash": "blake3:8b83756d3da683f5b97da6d4dd3f1e515ea2e9b0d84ce0089395d4d2aa56c7d1"
+    "version": "0.17.17",
+    "timestamp": "2026-11-27T20:58:13Z",
+    "hash": "blake3:5f4ae375af33bafdd74d4ba353ca86b618adc93acd680233baa9db323fc75b84"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "SYNCOP-002",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a UUID.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "SYNCOP-003",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a trigger type which MUST be one of: \"push\", \"manual\", \"schedule\".",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -41,7 +41,7 @@
     {
       "id": "SYNCOP-004",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a UTC timestamp.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "SYNCOP-005",
       "revision": 0,
-      "state": "D",
+      "state": "T",
       "body": "HAS a status which MUST be one of: \"pending\", \"running\", \"completed\", \"failed\".",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -68,7 +68,7 @@
     {
       "id": "SYNCOP-007",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MAY operate in dry-run mode where no PRs are created or updated.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -77,11 +77,29 @@
     {
       "id": "SYNCOP-008",
       "revision": 0,
-      "state": "D",
+      "state": "T",
       "body": "MUST record results in the DeploymentState.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
+    },
+    {
+      "id": "SYNCOP-009",
+      "revision": 0,
+      "state": "I",
+      "body": "MUST record results in the DeploymentState, except in dry-run mode, which MUST NOT write it.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-09",
+      "supersedes": "SYNCOP-008"
+    },
+    {
+      "id": "SYNCOP-010",
+      "revision": 0,
+      "state": "I",
+      "body": "HAS a status which MUST be one of: \"completed\", \"failed\".",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-26",
+      "supersedes": "SYNCOP-005"
     }
   ],
   "sub_entities": [
@@ -94,9 +112,9 @@
         "parent": "SYNCOP"
       },
       "rule_set": {
-        "version": "0.2.1",
-        "timestamp": "2026-11-05T07:49:16Z",
-        "hash": "blake3:0a602969d4b9b0e7b42a4fa9bc87a8713a4e4b5c3851bf7e78e41a2d9feee191"
+        "version": "0.24.0",
+        "timestamp": "2026-11-27T20:58:13Z",
+        "hash": "blake3:5b59a1b655d8f96307f6d9005d3fe02631dcabaff3683246046a729582860789"
       },
       "rules": [
         {
@@ -111,7 +129,7 @@
         {
           "id": "SYNCPR-002",
           "revision": 0,
-          "state": "D",
+          "state": "R",
           "body": "MUST use a branch name in the format `steerspec-sync/<template-id>/<version>`.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -120,7 +138,7 @@
         {
           "id": "SYNCPR-003",
           "revision": 0,
-          "state": "P",
+          "state": "I",
           "body": "The PR body MUST include: previous version, new version, changelog, and diff link.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -128,9 +146,9 @@
         },
         {
           "id": "SYNCPR-004",
-          "revision": 0,
-          "state": "D",
-          "body": "MUST be labeled with a configurable label (default: `steerspec-sync`).",
+          "revision": 1,
+          "state": "I",
+          "body": "MUST be labeled with a configurable label (default: `steerspec-sync`) when it is created.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
@@ -138,7 +156,7 @@
         {
           "id": "SYNCPR-005",
           "revision": 0,
-          "state": "D",
+          "state": "R",
           "body": "MUST update an existing open PR for the same template rather than creating a duplicate.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -147,10 +165,55 @@
         {
           "id": "SYNCPR-006",
           "revision": 0,
-          "state": "D",
+          "state": "T",
           "body": "MUST close stale version PRs for the same template when a newer version PR is created.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
+          "supersedes": null
+        },
+        {
+          "id": "SYNCPR-007",
+          "revision": 0,
+          "state": "R",
+          "body": "MUST close stale version PRs for the same template when a newer version PR is created (configurable via `close-stale-prs`).",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-09",
+          "supersedes": "SYNCPR-006"
+        },
+        {
+          "id": "SYNCPR-008",
+          "revision": 0,
+          "state": "I",
+          "body": "MUST use a branch name in the format `steerspec-sync/<template-id>/<version>` when `pr-grouping` is \"template\", and `steerspec-sync/repo/<hash>` when it is \"repo\", where `<hash>` is the first 8 lowercase hex characters of the Blake3 hash of the UTF-8 bytes of the `<template-id>@<version>` entries of the templates the PR carries, sorted bytewise and joined by a single newline (U+000A) with no trailing newline.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-27",
+          "supersedes": "SYNCPR-002"
+        },
+        {
+          "id": "SYNCPR-009",
+          "revision": 0,
+          "state": "I",
+          "body": "MUST update an existing open PR on the same branch rather than creating a duplicate.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-27",
+          "supersedes": "SYNCPR-005"
+        },
+        {
+          "id": "SYNCPR-010",
+          "revision": 0,
+          "state": "I",
+          "body": "When `close-stale-prs` is true, opening or updating a sync PR MUST close the other open sync PRs in that repository that it replaces: with `pr-grouping` \"template\", those for the same template and every PR on a `steerspec-sync/repo/` branch; with \"repo\", every other PR on a `steerspec-sync/repo/` branch and those for a template it carries.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-27",
+          "supersedes": "SYNCPR-007"
+        },
+        {
+          "id": "SYNCPR-011",
+          "revision": 0,
+          "state": "I",
+          "body": "With `pr-grouping` \"repo\", each sync run that opens or updates a SyncPullRequest MUST add exactly one commit to it containing every template that is out of date for its repository and renders without error, and the SyncPullRequest body MUST have one section per template it carries with the fields of SYNCPR-003.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-27",
           "supersedes": null
         }
       ],

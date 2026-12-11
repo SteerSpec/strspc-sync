@@ -107,6 +107,23 @@ func (s *repoService) GetDefaultBranch(ctx context.Context, owner, repo string) 
 	return r.DefaultBranch, nil
 }
 
+func (s *repoService) GetVisibility(ctx context.Context, owner, repo string) (string, error) {
+	u := fmt.Sprintf("%s/repos/%s/%s", s.client.baseURL, url.PathEscape(owner), url.PathEscape(repo))
+	resp, err := s.client.doRequest(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return "", err
+	}
+	if err := checkResponse(resp); err != nil {
+		return "", fmt.Errorf("get repo %s/%s: %w", owner, repo, err)
+	}
+
+	var r apiRepo
+	if err := decodeBody(resp, &r); err != nil {
+		return "", err
+	}
+	return r.visibility(), nil
+}
+
 // GetBranchSHA resolves a branch name to the commit SHA it points at. Callers
 // that need a base for a new ref must use this rather than the branch name —
 // the git/refs endpoint takes a SHA and rejects a name.
@@ -219,6 +236,50 @@ func (s *repoService) IsSymlink(ctx context.Context, owner, repo, path, ref stri
 	return false, nil
 }
 
+func (s *repoService) ListFiles(ctx context.Context, owner, repo, dir, ref string) ([]string, error) {
+	if ref == "" {
+		ref = "HEAD"
+	}
+	dir = strings.Trim(dir, "/")
+	// The root tree is the ref itself, as in IsSymlink; a subdirectory is ref:dir.
+	treeish, prefix := ref, ""
+	if dir != "" {
+		treeish, prefix = ref+":"+dir, dir+"/"
+	}
+	u := fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", s.client.baseURL, url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(treeish))
+	resp, err := s.client.doRequest(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		resp.Body.Close() //nolint:errcheck // not-found body close is best-effort
+		return nil, nil
+	}
+	if err := checkResponse(resp); err != nil {
+		return nil, fmt.Errorf("list files %s/%s@%s: %w", owner, repo, treeish, err)
+	}
+	var tree struct {
+		Tree []struct {
+			Path string `json:"path"`
+			Type string `json:"type"`
+		} `json:"tree"`
+		Truncated bool `json:"truncated"`
+	}
+	if err := decodeBody(resp, &tree); err != nil {
+		return nil, err
+	}
+	if tree.Truncated {
+		return nil, fmt.Errorf("tree %s/%s@%s is truncated: cannot list every file under %s", owner, repo, treeish, dir)
+	}
+	var files []string
+	for _, e := range tree.Tree {
+		if e.Type == "blob" { // files and symlinks; "tree" is a directory and "commit" a submodule
+			files = append(files, prefix+e.Path)
+		}
+	}
+	return files, nil
+}
+
 // CreateOrUpdateFile commits content to path on branch, or on the default branch when branch is empty. path is a
 // repository path, not a URL segment. When sha is non-empty it is the blob the caller read, and the write fails
 // if the file at the branch head has changed since, as the Contents API did with a stale sha.
@@ -260,6 +321,21 @@ func (s *repoService) CreateOrUpdateFile(ctx context.Context, owner, repo, path,
 	}
 	if err := s.commitFile(ctx, owner, repo, path, branch, head, content, message); err != nil {
 		return wrap(err)
+	}
+	return nil
+}
+
+// CommitFiles commits every file in files to branch in a single commit, through createCommitOnBranch like
+// CreateOrUpdateFile. head is the branch head the caller read: the commit is refused if the branch has moved since.
+// Paths are repository paths; files are written with mode 100644.
+func (s *repoService) CommitFiles(ctx context.Context, owner, repo, branch, head string, files []FileChange,
+	message string,
+) error {
+	if len(files) == 0 {
+		return fmt.Errorf("commit files %s/%s@%s: no files", owner, repo, branch)
+	}
+	if err := s.commitFiles(ctx, owner, repo, branch, head, files, message); err != nil {
+		return fmt.Errorf("commit files %s/%s@%s: %w", owner, repo, branch, err)
 	}
 	return nil
 }

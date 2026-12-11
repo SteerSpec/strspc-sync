@@ -21,7 +21,18 @@ const (
 	TypeDuplicateSkill           ConflictType = "duplicate-skill"
 	TypeContradictoryInstruction ConflictType = "contradictory-instruction"
 	TypeUnmanagedFile            ConflictType = "unmanaged-file"
+	TypeSectionOverlap           ConflictType = "section-overlap"
 )
+
+// Valid reports whether t is one of the seven conflict types (CNFLENT-003).
+func (t ConflictType) Valid() bool {
+	switch t {
+	case TypeVersionDrift, TypeManualOverride, TypeCrossReferenceBroken, TypeDuplicateSkill,
+		TypeContradictoryInstruction, TypeUnmanagedFile, TypeSectionOverlap:
+		return true
+	}
+	return false
+}
 
 // ConflictReport holds the results of a conflict scan.
 type ConflictReport struct {
@@ -33,16 +44,30 @@ type ConflictReport struct {
 	// and the ones it closed because their conflict no longer exists.
 	IssuesCreated int `json:"issues_created"`
 	IssuesClosed  int `json:"issues_closed"`
+	// IssuesMoved counts the issues a run closed in a target repository because the central issue now tracks
+	// their conflict (CNFLACT-006).
+	IssuesMoved int `json:"issues_moved"`
+	// IssuesRedacted counts the central issues this run created or updated as a stub, without details: the central
+	// repository is public and the conflict concerns a private or internal repository. A conflict about one such
+	// repository is described in an issue in that repository.
+	IssuesRedacted int `json:"issues_redacted"`
+	// IssuesReplaced counts the full central issues this run closed because their details must now be hidden: their
+	// title and body history would keep them, so a fresh stub replaces them.
+	IssuesReplaced int `json:"issues_replaced"`
 }
 
 // ConflictEntry describes a single detected conflict.
 type ConflictEntry struct {
-	Severity            Severity     `json:"severity"`
-	Type                ConflictType `json:"type"`
-	Repo                string       `json:"repo"`
-	FilePath            string       `json:"file_path"`
-	Description         string       `json:"description"`
-	SuggestedResolution string       `json:"suggested_resolution,omitempty"`
+	Severity Severity     `json:"severity"`
+	Type     ConflictType `json:"type"`
+	// Repo is the repository the conflict concerns, in owner/repo format (CNFLENT-004). A cross-repository conflict
+	// such as duplicate-skill concerns no single target: Repo is then the central repository its issue is filed in,
+	// and Repos lists the participating repositories.
+	Repo                string   `json:"repo"`
+	Repos               []string `json:"repos,omitempty"`
+	FilePath            string   `json:"file_path"`
+	Description         string   `json:"description"`
+	SuggestedResolution string   `json:"suggested_resolution,omitempty"`
 }
 
 // SeveritySummary counts entries by severity level.

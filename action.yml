@@ -19,11 +19,11 @@ inputs:
     required: false
     default: 'false'
   target-filter:
-    description: 'Glob pattern to filter target repositories'
+    description: 'Comma-separated owner/repo glob patterns; only matching target repositories are processed'
     required: false
     default: ''
   template-filter:
-    description: 'Comma-separated template IDs to sync (sync only)'
+    description: 'Comma-separated template ID glob patterns to sync (sync only)'
     required: false
     default: ''
   force:
@@ -31,7 +31,7 @@ inputs:
     required: false
     default: 'false'
   tiers:
-    description: 'Comma-separated detection tiers to run (conflict only, e.g. "1,2,3")'
+    description: 'Comma-separated detection tiers to run (conflict only, e.g. "1,2"; tier 3 is not implemented yet)'
     required: false
     default: ''
   token:
@@ -53,6 +53,12 @@ inputs:
     description: 'GitHub App installation ID (optional; auto-discovered from org if omitted)'
     required: false
     default: ''
+  conflict-hash-key:
+    description: >-
+      Conflict only: secret key for the stubs a public central repository gets for conflicts about
+      private or internal repositories; pass it from a secret. Without it those conflicts are not filed.
+    required: false
+    default: ''
 
 outputs:
   # Sync outputs
@@ -63,10 +69,10 @@ outputs:
     description: 'Number of existing PRs updated'
     value: ${{ steps.run.outputs.prs-updated }}
   repos-skipped:
-    description: 'Number of repositories already up to date'
+    description: 'Repo and template pairs left unchanged without error (up to date, symlink, dry run)'
     value: ${{ steps.run.outputs.repos-skipped }}
   errors:
-    description: 'Number of repositories that encountered errors'
+    description: 'Repo and template pairs that failed, plus one if the deployment state was not saved'
     value: ${{ steps.run.outputs.errors }}
   # Monitor outputs
   repos-in-sync:
@@ -147,6 +153,7 @@ runs:
         STEERSPEC_APP_ID: ${{ inputs.app-id }}
         STEERSPEC_PRIVATE_KEY: ${{ inputs.private-key }}
         STEERSPEC_INSTALLATION_ID: ${{ inputs.installation-id }}
+        STEERSPEC_CONFLICT_HASH_KEY: ${{ inputs.conflict-hash-key }}
         # Inputs reach the script as environment variables, never interpolated
         # into it, so a value cannot inject shell syntax.
         STRSPC_INPUT_CONFIG_PATH: ${{ inputs.config-path }}

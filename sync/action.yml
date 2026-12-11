@@ -16,11 +16,11 @@ inputs:
     required: false
     default: 'false'
   target-filter:
-    description: 'Glob pattern to filter target repositories'
+    description: 'Comma-separated owner/repo glob patterns; only matching target repositories are processed'
     required: false
     default: ''
   template-filter:
-    description: 'Comma-separated template IDs to sync'
+    description: 'Comma-separated template ID glob patterns to sync'
     required: false
     default: ''
   force:
@@ -55,10 +55,10 @@ outputs:
     description: 'Number of existing PRs updated'
     value: ${{ steps.run.outputs.prs-updated }}
   repos-skipped:
-    description: 'Number of repositories already up to date'
+    description: 'Repo and template pairs left unchanged without error (up to date, symlink, dry run)'
     value: ${{ steps.run.outputs.repos-skipped }}
   errors:
-    description: 'Number of repositories that encountered errors'
+    description: 'Repo and template pairs that failed, plus one if the deployment state was not saved'
     value: ${{ steps.run.outputs.errors }}
   summary:
     description: 'JSON summary of the operation'

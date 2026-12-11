@@ -6,15 +6,15 @@
     "description": "The registry of target repositories for synchronization."
   },
   "rule_set": {
-    "version": "0.1.1",
-    "timestamp": "2026-11-05T07:49:16Z",
-    "hash": "blake3:8e362f52e5caf561286ce159bd2d90642960c4061d3c70a138d9be9aef5db719"
+    "version": "0.9.0",
+    "timestamp": "2026-11-25T10:55:53Z",
+    "hash": "blake3:ace98c6b9bf769d0e840b9f1f81444251ae9ddde9fec7702f28cb93b768f0b0f"
   },
   "rules": [
     {
       "id": "CMPREG-001",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "IS the registry of target repositories for synchronization.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "CMPREG-003",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS one or more ComponentTargets.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -41,7 +41,7 @@
     {
       "id": "CMPREG-004",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MAY use glob patterns for repository name matching.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "CMPREG-005",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MAY use GitHub topics for dynamic repository resolution.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -67,15 +67,15 @@
         "parent": "CMPREG"
       },
       "rule_set": {
-        "version": "0.1.1",
-        "timestamp": "2026-11-05T07:49:16Z",
-        "hash": "blake3:b4a8d74670d2cccaa57e68225f6e912a7a77496ab58b041e7ccd1eddfe842b7f"
+        "version": "0.11.2",
+        "timestamp": "2026-11-21T22:35:16Z",
+        "hash": "blake3:1ff42bd379b5a2e84d4b0fd64e916f260f00ae1157f816becd0f55c7a1d0e992"
       },
       "rules": [
         {
           "id": "CMPTGT-001",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a repository identifier in `owner/repo` format.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -84,7 +84,7 @@
         {
           "id": "CMPTGT-002",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a default branch name.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -93,7 +93,7 @@
         {
           "id": "CMPTGT-003",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "MAY include specific templates by identifier.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -102,7 +102,7 @@
         {
           "id": "CMPTGT-004",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "MAY exclude specific templates by identifier.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -111,7 +111,7 @@
         {
           "id": "CMPTGT-005",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "MAY define variable overrides for template rendering.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -120,14 +120,24 @@
         {
           "id": "CMPTGT-006",
           "revision": 0,
-          "state": "D",
+          "state": "A",
           "body": "HAS an `enabled` boolean flag (default: true).",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
         }
       ],
-      "notes": []
+      "notes": [
+        {
+          "id": "CMPTGT-006/01",
+          "rule_ref": "CMPTGT-006",
+          "type": "rationale",
+          "content": "Abandoned 2026-11-21 (#227): targets.exclude already removes a repository from the targets, so a second switch is not needed.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-21",
+          "revision": 0
+        }
+      ]
     }
   ],
   "notes": []

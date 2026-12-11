@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -15,6 +16,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,12 +29,21 @@ type RepoService interface {
 	ListByOrg(ctx context.Context, org string) ([]*Repository, error)
 	ListByTopic(ctx context.Context, topic, org string) ([]*Repository, error)
 	GetDefaultBranch(ctx context.Context, owner, repo string) (string, error)
+	// GetVisibility returns the repository's visibility: "public", "internal" or "private".
+	GetVisibility(ctx context.Context, owner, repo string) (string, error)
 	GetBranchSHA(ctx context.Context, owner, repo, branch string) (string, error)
 	GetFileContent(ctx context.Context, owner, repo, path, ref string) ([]byte, string, error) // content, sha, error
 	CreateOrUpdateFile(ctx context.Context, owner, repo, path, branch string, content []byte, sha, message string) error
+	// CommitFiles commits every file in files to branch in one commit, refused unless the branch head is still
+	// head.
+	CommitFiles(ctx context.Context, owner, repo, branch, head string, files []FileChange, message string) error
 	// IsSymlink reports whether path is a symlink at ref. GetFileContent cannot tell: the Contents API follows
 	// a working in-repo link and returns the target's content as a regular file.
 	IsSymlink(ctx context.Context, owner, repo, path, ref string) (bool, error)
+	// ListFiles returns the path of every file under dir at ref (the default branch when ref is empty), recursively
+	// and relative to the repository root; an empty dir lists the whole repository. A missing dir yields an empty
+	// list. When the API truncates the listing, ListFiles returns an error instead of a partial list.
+	ListFiles(ctx context.Context, owner, repo, dir, ref string) ([]string, error)
 }
 
 // PullRequestService provides access to pull-request-related GitHub API endpoints.
@@ -40,6 +51,8 @@ type PullRequestService interface {
 	List(ctx context.Context, owner, repo string, opts *PullRequestListOptions) ([]*PullRequest, error)
 	Create(ctx context.Context, owner, repo string, pr *PullRequestCreate) (*PullRequest, error)
 	Update(ctx context.Context, owner, repo string, number int, pr *PullRequestUpdate) error
+	// AddLabels adds labels to a pull request, keeping the ones it already has.
+	AddLabels(ctx context.Context, owner, repo string, number int, labels []string) error
 	Close(ctx context.Context, owner, repo string, number int) error
 	CreateBranch(ctx context.Context, owner, repo, branch, baseSHA string) error
 	// DeleteBranch deletes a branch. Branch names may contain "/".
@@ -80,6 +93,12 @@ type PullRequest struct {
 	Merged bool
 }
 
+// FileChange is one file of a CommitFiles commit: its repository path and its new content.
+type FileChange struct {
+	Path    string
+	Content []byte
+}
+
 type PullRequestCreate struct {
 	Title  string
 	Body   string
@@ -106,6 +125,36 @@ type Issue struct {
 	State  string
 	Labels []string
 	URL    string
+	// AuthorType is the author's account type ("User" or "Bot") and
+	// AuthorAssociation their association with the repository ("OWNER",
+	// "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE", ...).
+	AuthorType        string
+	AuthorAssociation string
+}
+
+// Trusted reports whether the issue can be taken for one strspc manages:
+// it carries label, or it was opened by a bot or by an owner, member or
+// collaborator. An unlabeled issue from anyone else (a title or fingerprint
+// is easy to copy) is never updated or closed in place of the real one.
+//
+// This trusts no one the label did not already trust. A Bot author is the
+// workflow token or an App installed on the repository, and opening an issue
+// takes the same issues:write permission as labeling one, so any bot that
+// could plant a look-alike issue could also have labeled it. Owners, members
+// and collaborators can apply labels too.
+func (i *Issue) Trusted(label string) bool {
+	// GitHub label names are case-insensitive, as the API's label filter is.
+	if label != "" && slices.ContainsFunc(i.Labels, func(l string) bool { return strings.EqualFold(l, label) }) {
+		return true
+	}
+	if i.AuthorType == "Bot" {
+		return true
+	}
+	switch i.AuthorAssociation {
+	case "OWNER", "MEMBER", "COLLABORATOR":
+		return true
+	}
+	return false
 }
 
 type IssueCreate struct {
@@ -194,28 +243,43 @@ func generateJWT(appID string, key *rsa.PrivateKey) (string, error) {
 	return sigInput + "." + base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
+// newRateLimiter returns the retry policy every GitHub API call goes through.
+func newRateLimiter() *rateLimiter {
+	return &rateLimiter{
+		maxRetries: 5,
+		baseDelay:  time.Second,
+		remaining:  -1,
+		threshold:  50,
+	}
+}
+
+// newAuthRateLimiter builds the limiter for the App token exchange; tests
+// shorten its delay.
+var newAuthRateLimiter = newRateLimiter
+
 // exchangeInstallationToken trades a GitHub App JWT for an installation access token.
 // If installationID is empty, the installation is auto-discovered from the org name.
+// Both requests go through a rate limiter, as every other API call does
+// (SYNCACT-009): the client's own limiter does not exist yet at this point.
 func exchangeInstallationToken(ctx context.Context, jwt, baseURL, org, installationID string) (string, map[string]string, error) {
 	hc := &http.Client{Timeout: 30 * time.Second}
+	rl := newAuthRateLimiter()
 
-	makeReq := func(method, url string) (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, method, url, http.NoBody)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Authorization", "Bearer "+jwt)
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		return req, nil
+	do := func(method, url string) (*http.Response, error) {
+		return rl.do(ctx, func() (*http.Response, error) {
+			req, err := http.NewRequestWithContext(ctx, method, url, http.NoBody)
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Authorization", "Bearer "+jwt)
+			req.Header.Set("Accept", "application/vnd.github+json")
+			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+			return hc.Do(req)
+		})
 	}
 
 	if installationID == "" {
-		req, err := makeReq(http.MethodGet, baseURL+"/app/installations")
-		if err != nil {
-			return "", nil, fmt.Errorf("building installations request: %w", err)
-		}
-		resp, err := hc.Do(req)
+		resp, err := do(http.MethodGet, baseURL+"/app/installations")
 		if err != nil {
 			return "", nil, fmt.Errorf("listing installations: %w", err)
 		}
@@ -246,11 +310,7 @@ func exchangeInstallationToken(ctx context.Context, jwt, baseURL, org, installat
 		}
 	}
 
-	req, err := makeReq(http.MethodPost, baseURL+"/app/installations/"+installationID+"/access_tokens")
-	if err != nil {
-		return "", nil, fmt.Errorf("building access_tokens request: %w", err)
-	}
-	resp, err := hc.Do(req)
+	resp, err := do(http.MethodPost, baseURL+"/app/installations/"+installationID+"/access_tokens")
 	if err != nil {
 		return "", nil, fmt.Errorf("exchanging installation token: %w", err)
 	}
@@ -367,16 +427,11 @@ func NewClient(auth AuthConfig) (*Client, error) {
 	}
 
 	c := &Client{
-		httpClient: &http.Client{Timeout: 30 * time.Second},
-		baseURL:    baseURL,
-		graphqlURL: os.Getenv("GITHUB_GRAPHQL_URL"),
-		token:      token,
-		rateLimiter: &rateLimiter{
-			maxRetries: 5,
-			baseDelay:  time.Second,
-			remaining:  -1,
-			threshold:  50,
-		},
+		httpClient:  &http.Client{Timeout: 30 * time.Second},
+		baseURL:     baseURL,
+		graphqlURL:  os.Getenv("GITHUB_GRAPHQL_URL"),
+		token:       token,
+		rateLimiter: newRateLimiter(),
 	}
 	c.Repos = &repoService{client: c}
 	c.PullRequests = &pullRequestService{client: c}
@@ -457,16 +512,22 @@ func (rl *rateLimiter) do(ctx context.Context, fn func() (*http.Response, error)
 			return resp, nil
 		}
 
-		// Check if it's a rate limit response
-		if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") != "0" {
+		// A 403 is retried only when it is a rate limit: the primary limit is
+		// spent, or a secondary limit hit (SYNCACT-009), which GitHub signals
+		// with Retry-After or in the message while requests remain.
+		if resp.StatusCode == http.StatusForbidden && !isRateLimit403(resp) {
 			return resp, nil
 		}
 
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20)) //nolint:errcheck // drain body to enable connection reuse
-		resp.Body.Close()                                     //nolint:errcheck // best-effort close before retry
+		// Keep GitHub's message for the error when retries run out; reading it
+		// also drains the body so the connection can be reused.
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		io.Copy(io.Discard, resp.Body) //nolint:errcheck // drain what is left past the limit
+		resp.Body.Close()              //nolint:errcheck // best-effort close before retry
 
 		if attempt == rl.maxRetries {
-			return nil, fmt.Errorf("rate limit exceeded after %d retries", rl.maxRetries)
+			return nil, fmt.Errorf("rate limit exceeded after %d retries: %w", rl.maxRetries,
+				&APIError{StatusCode: resp.StatusCode, Message: apiMessage(msg)})
 		}
 
 		// Prefer Retry-After header (secondary rate limits) over exponential backoff.
@@ -487,10 +548,51 @@ func (rl *rateLimiter) do(ctx context.Context, fn func() (*http.Response, error)
 	return resp, nil
 }
 
+// isRateLimit403 reports whether a 403 response is a primary or secondary
+// rate limit rather than a permission error. Reading the message consumes the
+// body, so it is put back for the caller of a non-rate-limit 403.
+func isRateLimit403(resp *http.Response) bool {
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" {
+		return true
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close() //nolint:errcheck // replaced below
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(body)), "secondary rate limit")
+}
+
+// apiMessage returns the "message" field of a GitHub error body, or the body
+// itself, trimmed, when it is not that JSON.
+func apiMessage(body []byte) string {
+	var e struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Message != "" {
+		return e.Message
+	}
+	return strings.TrimSpace(string(body))
+}
+
 // doRequest performs an authenticated HTTP request through the rate limiter.
+// The body is read once up front and every attempt sends it from the start,
+// so a rate-limited POST or PATCH is retried with its full payload.
 func (c *Client) doRequest(ctx context.Context, method, url string, body io.Reader) (*http.Response, error) {
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = io.ReadAll(body); err != nil {
+			return nil, fmt.Errorf("reading request body: %w", err)
+		}
+	}
 	return c.rateLimiter.do(ctx, func() (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, method, url, body)
+		var reqBody io.Reader
+		if body != nil {
+			reqBody = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
 		if err != nil {
 			return nil, err
 		}

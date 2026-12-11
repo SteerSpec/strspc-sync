@@ -83,18 +83,18 @@ Commands:
 
 Common Flags:
   --config <path>           Config file path (default: steerspec-sync.yml)
-  --target-filter <glob>    Filter target repositories
+  --target-filter <globs>   Filter target repositories (owner/repo globs, comma-separated)
   --timeout <duration>      Overall operation timeout (default: 10m)
   --log-level <level>       Log level: debug|info|warn|error (default: info)
   --log-format <format>     Log format: auto|json|text (default: auto)
 
 Sync Flags:
   --dry-run                 Preview changes without creating PRs
-  --template-filter <glob>  Filter templates
+  --template-filter <globs> Filter templates (template ID globs, comma-separated)
   --force                   Force sync even if up to date
 
 Conflict Flags:
-  --tiers <list>            Detection tiers to run (e.g. "1,2,3")
+  --tiers <list>            Detection tiers to run (e.g. "1,2"; tier 3 is experimental, not implemented yet)
 `)
 }
 
@@ -341,6 +341,9 @@ func runMonitor(args []string, out, errOut io.Writer) error {
 	setOutput("issues-closed", strconv.Itoa(result.IssuesClosed))
 	summaryJSON, _ := json.Marshal(result)
 	setOutput("summary", string(summaryJSON))
+	if result.Errors > 0 {
+		return fmt.Errorf("monitor completed with %d error(s)", result.Errors)
+	}
 	return nil
 }
 
@@ -393,15 +396,17 @@ func runConflict(args []string, out, errOut io.Writer) error {
 		return fmt.Errorf("conflict detection error: %w", err)
 	}
 
-	report, err := scanner.Run(ctx, deployState, targets, conflict.Options{
-		ConfigPath:   common.configPath,
-		TargetFilter: common.targetFilter,
-		Tiers:        tiers,
+	report, runErr := scanner.Run(ctx, deployState, targets, conflict.Options{
+		ConfigPath: common.configPath,
+		Tiers:      tiers,
+		HashKey:    os.Getenv("STEERSPEC_CONFLICT_HASH_KEY"),
 	})
-	if err != nil {
-		return fmt.Errorf("conflict detection error: %w", err)
+	if report == nil {
+		return fmt.Errorf("conflict detection error: %w", runErr)
 	}
 
+	// A failed tier or issue update still yields the other tiers' report
+	// (CNFLDTS-008): print it and set the outputs, then fail the run.
 	printJSON(report, out)
 
 	setOutput("conflicts-found", strconv.Itoa(len(report.Entries)))
@@ -413,23 +418,25 @@ func runConflict(args []string, out, errOut io.Writer) error {
 	// The actions expose summary, like sync and monitor; report stays for direct callers of the binary (GH #172).
 	setOutput("summary", string(reportJSON))
 
+	if runErr != nil {
+		return fmt.Errorf("conflict detection error: %w", runErr)
+	}
 	if report.SeveritySummary.Critical > 0 {
 		return fmt.Errorf("conflict detection found %d critical conflict(s)", report.SeveritySummary.Critical)
 	}
 	return nil
 }
 
-func detectTrigger() string {
-	if os.Getenv("GITHUB_EVENT_NAME") == "push" {
-		return "push"
+// detectTrigger maps the GitHub event that started the workflow to a sync trigger. Any event other than push or
+// schedule, and a run outside GitHub Actions, is manual.
+func detectTrigger() sync.Trigger {
+	switch os.Getenv("GITHUB_EVENT_NAME") {
+	case "push":
+		return sync.TriggerPush
+	case "schedule":
+		return sync.TriggerSchedule
 	}
-	if os.Getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" {
-		return "manual"
-	}
-	if os.Getenv("GITHUB_EVENT_NAME") == "schedule" {
-		return "schedule"
-	}
-	return "manual"
+	return sync.TriggerManual
 }
 
 func detectCentralRepo(cfg *config.SyncConfig, errOut io.Writer) (string, string, error) {

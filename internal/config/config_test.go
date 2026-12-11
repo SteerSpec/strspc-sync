@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,7 +9,7 @@ import (
 )
 
 const validConfig = `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "ghp_test123"
@@ -40,8 +41,8 @@ func TestLoadValidConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.Version != "1.0" {
-		t.Errorf("expected version 1.0, got %s", cfg.Version)
+	if cfg.Version != "1.0.0" {
+		t.Errorf("expected version 1.0.0, got %s", cfg.Version)
 	}
 	if cfg.Auth.Method != "pat" {
 		t.Errorf("expected auth method pat, got %s", cfg.Auth.Method)
@@ -66,9 +67,6 @@ func TestDefaultsApplied(t *testing.T) {
 	if cfg.Sync.CloseStalePRs == nil || !*cfg.Sync.CloseStalePRs {
 		t.Error("expected close-stale-prs to default to true")
 	}
-	if cfg.Monitor.Schedule != "0 8 * * 1" {
-		t.Errorf("expected monitor schedule '0 8 * * 1', got %s", cfg.Monitor.Schedule)
-	}
 	if cfg.Monitor.IssueLabel != "steerspec-drift" {
 		t.Errorf("expected monitor issue-label steerspec-drift, got %s", cfg.Monitor.IssueLabel)
 	}
@@ -77,6 +75,32 @@ func TestDefaultsApplied(t *testing.T) {
 	}
 	if len(cfg.Conflicts.Tiers) != 2 || cfg.Conflicts.Tiers[0] != 1 || cfg.Conflicts.Tiers[1] != 2 {
 		t.Errorf("expected default tiers [1,2], got %v", cfg.Conflicts.Tiers)
+	}
+	if cfg.Conflicts.SeverityThreshold != "warning" {
+		t.Errorf("expected conflicts severity-threshold warning, got %q", cfg.Conflicts.SeverityThreshold)
+	}
+}
+
+// A `schedule` key in the monitor or conflicts section is ignored (SYNCCFG-028 and -029, which supersede
+// SYNCCFG-019 and -022): configs that still set it load, and the other settings of those sections apply.
+func TestScheduleKeyIgnored(t *testing.T) {
+	cfg := validConfig + `
+monitor:
+  schedule: "0 8 * * 1"
+  issue-label: drift
+conflicts:
+  schedule: "not a cron expression"
+  tiers: [1]
+`
+	got, err := Load(writeConfig(t, cfg))
+	if err != nil {
+		t.Fatalf("config with schedule keys must load: %v", err)
+	}
+	if got.Monitor.IssueLabel != "drift" {
+		t.Errorf("expected monitor issue-label drift, got %s", got.Monitor.IssueLabel)
+	}
+	if len(got.Conflicts.Tiers) != 1 || got.Conflicts.Tiers[0] != 1 {
+		t.Errorf("expected conflicts tiers [1], got %v", got.Conflicts.Tiers)
 	}
 }
 
@@ -103,7 +127,7 @@ targets:
 
 func TestValidationInvalidAuthMethod(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: invalid
 templates:
@@ -122,13 +146,18 @@ targets:
 	}
 }
 
-func TestValidationGithubAppRequiresFields(t *testing.T) {
+// TestValidationGithubAppFieldsOptional: a github-app config may omit app-id and private-key, which main reads from
+// STEERSPEC_APP_ID / STEERSPEC_PRIVATE_KEY after Load; github.NewClient rejects them if still empty (see
+// TestNewClient_AuthValidation in internal/github). This test used to expect an error and only got one from the missing template
+// version (GH #175).
+func TestValidationGithubAppFieldsOptional(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: github-app
 templates:
   - id: t1
+    version: "1.0.0"
     type: claude-md
     source: s
     destination: d
@@ -137,15 +166,56 @@ targets:
   include: ["org/*"]
 `
 	path := writeConfig(t, cfg)
-	_, err := Load(path)
-	if err == nil {
-		t.Fatal("expected error for github-app without app-id")
+	if _, err := Load(path); err != nil {
+		t.Fatalf("github-app without app-id in the config: %v", err)
+	}
+}
+
+func TestValidationVersionSemver(t *testing.T) {
+	for _, tt := range []struct {
+		version string
+		ok      bool
+	}{
+		{"1.0.0", true},
+		{"2.10.3", true},
+		{"0.0.0", true},
+		{"10.20.30", true},
+		{"1.0", false},
+		{"1", false},
+		{"v1.0.0", false},
+		{"latest", false},
+		// SemVer 2.0.0 §2: version numbers MUST NOT contain leading zeroes (GH #210).
+		{"01.0.0", false},
+		{"1.02.0", false},
+		{"1.0.00", false},
+		// The rules say MAJOR.MINOR.PATCH, so pre-release and build suffixes are rejected.
+		{"1.0.0-rc.1", false},
+		{"1.0.0+build", false},
+	} {
+		cfg := `
+version: "` + tt.version + `"
+auth:
+  method: github-token
+templates:
+  - id: t1
+    version: "1.0.0"
+    type: claude-md
+    source: s
+    destination: d
+    strategy: mustache
+targets:
+  include: ["org/*"]
+`
+		_, err := Load(writeConfig(t, cfg))
+		if (err == nil) != tt.ok {
+			t.Errorf("version %q: err = %v, want ok=%v", tt.version, err, tt.ok)
+		}
 	}
 }
 
 func TestValidationPatRequiresToken(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
 templates:
@@ -166,7 +236,7 @@ targets:
 
 func TestValidationNoTemplates(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -183,7 +253,7 @@ targets:
 
 func TestValidationDuplicateTemplateID(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -210,7 +280,7 @@ targets:
 
 func TestValidationInvalidTemplateType(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -232,7 +302,7 @@ targets:
 
 func TestValidationInvalidStrategy(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -254,7 +324,7 @@ targets:
 
 func TestValidationEmptyIncludes(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -276,7 +346,7 @@ targets:
 
 func TestValidationInvalidConflictTier(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -300,7 +370,7 @@ conflicts:
 
 func TestValidationTemplateVersionRequired(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -322,7 +392,7 @@ targets:
 
 func TestValidationTemplateVersionInvalidFormat(t *testing.T) {
 	cfg := `
-version: "1.0"
+version: "1.0.0"
 auth:
   method: pat
   token: "test"
@@ -340,6 +410,41 @@ targets:
 	_, err := Load(path)
 	if err == nil {
 		t.Fatal("expected error for invalid template version format")
+	}
+}
+
+// TestTMPLTVRS001_TemplateVersionSemver: a template version is MAJOR.MINOR.PATCH without leading zeros (GH #210).
+func TestTMPLTVRS001_TemplateVersionSemver(t *testing.T) {
+	for _, tt := range []struct {
+		version string
+		ok      bool
+	}{
+		{"1.0.0", true},
+		{"0.10.0", true},
+		{"01.0.0", false},
+		{"1.00.0", false},
+		{"1.0.01", false},
+		{"1.0.0-beta", false},
+		{"1.0.0+build", false},
+	} {
+		cfg := `
+version: "1.0.0"
+auth:
+  method: github-token
+templates:
+  - id: t1
+    version: "` + tt.version + `"
+    type: claude-md
+    source: s
+    destination: d
+    strategy: mustache
+targets:
+  include: ["org/*"]
+`
+		_, err := Load(writeConfig(t, cfg))
+		if (err == nil) != tt.ok {
+			t.Errorf("template version %q: err = %v, want ok=%v", tt.version, err, tt.ok)
+		}
 	}
 }
 
@@ -412,5 +517,159 @@ func TestQuickstartTemplateSourcesExist(t *testing.T) {
 					tmpl.ID, tmpl.Destination)
 			}
 		})
+	}
+}
+
+// CNFLACT-006: conflicts.severity-threshold is critical, warning or info.
+func TestConflictSeverityThreshold(t *testing.T) {
+	const base = `
+version: "1.0.0"
+auth:
+  method: pat
+  token: "test"
+templates:
+  - id: t1
+    version: "1.0.0"
+    type: claude-md
+    source: s
+    destination: d
+    strategy: mustache
+targets:
+  include: ["org/*"]
+conflicts:
+  severity-threshold: `
+	for _, tc := range []struct {
+		value   string
+		wantErr bool
+	}{{"critical", false}, {"warning", false}, {"info", false}, {"Critical", true}, {"error", true}} {
+		cfg, err := Load(writeConfig(t, base+tc.value+"\n"))
+		if tc.wantErr {
+			if err == nil || !strings.Contains(err.Error(), "severity-threshold") {
+				t.Errorf("%q: got %v, want a severity-threshold error", tc.value, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", tc.value, err)
+			continue
+		}
+		if cfg.Conflicts.SeverityThreshold != tc.value {
+			t.Errorf("%q: got %q", tc.value, cfg.Conflicts.SeverityThreshold)
+		}
+	}
+}
+
+// SYNCCFG-031: sync.pr-grouping is "template" (the default) or "repo".
+func TestSyncPRGrouping(t *testing.T) {
+	cfg, err := Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Sync.PRGrouping != PRGroupingTemplate {
+		t.Errorf("default pr-grouping = %q, want %q", cfg.Sync.PRGrouping, PRGroupingTemplate)
+	}
+	for _, tc := range []struct {
+		value   string
+		wantErr bool
+	}{{"template", false}, {"repo", false}, {"Repo", true}, {"org", true}} {
+		cfg, err := Load(writeConfig(t, validConfig+"sync:\n  pr-grouping: "+tc.value+"\n"))
+		if tc.wantErr {
+			if err == nil || !strings.Contains(err.Error(), "pr-grouping") {
+				t.Errorf("%q: got %v, want a pr-grouping error", tc.value, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", tc.value, err)
+			continue
+		}
+		if cfg.Sync.PRGrouping != tc.value {
+			t.Errorf("%q: got %q", tc.value, cfg.Sync.PRGrouping)
+		}
+	}
+}
+
+// With pr-grouping "repo", templates sharing a destination are rendered onto one file, which only the marker
+// strategy supports.
+func TestSharedDestinationNeedsMarkerInRepoMode(t *testing.T) {
+	const tmpl = `
+  - id: %s
+    version: "1.0.0"
+    type: claude-md
+    source: templates/%s.md
+    destination: CLAUDE.md
+    strategy: %s`
+	build := func(grouping, strategyB string) string {
+		return `
+version: "1.0.0"
+auth:
+  method: pat
+  token: "t"
+templates:` + fmt.Sprintf(tmpl, "a", "a", "marker") + fmt.Sprintf(tmpl, "b", "b", strategyB) + `
+targets:
+  include: ["org/*"]
+sync:
+  pr-grouping: ` + grouping + "\n"
+	}
+	for _, tc := range []struct {
+		grouping, strategyB string
+		wantErr             bool
+	}{
+		{"repo", "marker", false},
+		{"repo", "full-replace", true},
+		{"repo", "mustache", true},
+		{"template", "full-replace", false}, // each template keeps its own PR
+	} {
+		_, err := Load(writeConfig(t, build(tc.grouping, tc.strategyB)))
+		if tc.wantErr {
+			if err == nil || !strings.Contains(err.Error(), "marker strategy") {
+				t.Errorf("%s/%s: got %v, want a marker-strategy error", tc.grouping, tc.strategyB, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s/%s: unexpected error: %v", tc.grouping, tc.strategyB, err)
+		}
+	}
+}
+
+// A template id is part of its sync branch name (SYNCPR-002, SYNCPR-008), so it must be valid in a git ref.
+func TestValidationTemplateIDIsRefSafe(t *testing.T) {
+	for _, tc := range []struct {
+		id      string
+		wantErr bool
+	}{
+		{"claude-md", false},
+		{"guide/team", false},
+		{"repo", false},
+		{"v1.2_x@y", false},
+		{"two words", true},
+		{"line\nbreak", true},
+		{"a..b", true},
+		{"a@{b", true},
+		{"/lead", true},
+		{"trail/", true},
+		{"a//b", true},
+		{".hidden", true},
+		{"a/.hidden", true},
+		{"x.lock", true},
+		{"release.", true},
+		{"release./team", true},
+		{"a:b", true},
+		{"a~b", true},
+		{"a^b", true},
+		{"a?b", true},
+		{"a*b", true},
+		{"a[b", true},
+		{`a\b`, true},
+	} {
+		err := checkTemplateID(tc.id)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("checkTemplateID(%q) = %v, wantErr %v", tc.id, err, tc.wantErr)
+		}
+	}
+	bad := strings.Replace(validConfig, "id: claude-md", `id: "a b"`, 1)
+	if _, err := Load(writeConfig(t, bad)); err == nil || !strings.Contains(err.Error(), "templates[0].id") {
+		t.Errorf("Load with id %q: got %v, want a templates[0].id error", "a b", err)
 	}
 }

@@ -6,9 +6,9 @@
     "description": "The record of what template versions are deployed to which repositories."
   },
   "rule_set": {
-    "version": "0.1.2",
-    "timestamp": "2026-11-07T19:04:52Z",
-    "hash": "blake3:3790e5e86f633caaf69ceca8b81ae47acfdad5124e28c6ee45687bab25a8ba5c"
+    "version": "0.13.0",
+    "timestamp": "2026-11-26T10:27:10Z",
+    "hash": "blake3:9a78addc5ee92191c141c199d382e9d6c22f6ebf4d65ce73e039ed6953341834"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "DPLYST-002",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST be stored as JSON at `.steerspec/deployment-state.json` in the central repository.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "DPLYST-003",
       "revision": 0,
-      "state": "D",
+      "state": "T",
       "body": "HAS per-repository records containing: deployed version, timestamp, PR number, and PR status.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -40,9 +40,9 @@
     },
     {
       "id": "DPLYST-004",
-      "revision": 0,
-      "state": "D",
-      "body": "MUST be updated after each SyncOperation.",
+      "revision": 1,
+      "state": "I",
+      "body": "MUST be updated after each SyncOperation that is not a dry run.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -59,11 +59,29 @@
     {
       "id": "DPLYST-006",
       "revision": 0,
-      "state": "D",
+      "state": "T",
       "body": "For a template using the marker strategy, a per-repository record HAS the names of the sections the template manages and the Blake3 hash of those sections in the deployed file.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-07",
       "supersedes": null
+    },
+    {
+      "id": "DPLYST-007",
+      "revision": 0,
+      "state": "I",
+      "body": "HAS per-repository records containing the deployed version and timestamp and, once a sync PR has been opened for that repository and template, the number and status of the latest one.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-26",
+      "supersedes": "DPLYST-003"
+    },
+    {
+      "id": "DPLYST-008",
+      "revision": 0,
+      "state": "I",
+      "body": "For a marker template that defines managed sections, a per-repository record HAS the names of those sections and the Blake3 hash of them in the deployed file.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-26",
+      "supersedes": "DPLYST-006"
     }
   ],
   "notes": []

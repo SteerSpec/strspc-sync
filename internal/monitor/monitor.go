@@ -3,12 +3,14 @@ package monitor
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/SteerSpec/strspc-sync/internal/config"
 	gh "github.com/SteerSpec/strspc-sync/internal/github"
 	"github.com/SteerSpec/strspc-sync/internal/hash"
+	"github.com/SteerSpec/strspc-sync/internal/registry"
 	"github.com/SteerSpec/strspc-sync/internal/state"
 )
 
@@ -19,11 +21,26 @@ const (
 
 // Result holds the outcome of a monitor run.
 type Result struct {
-	ReposInSync   int          `json:"repos_in_sync"`
-	ReposDrifted  int          `json:"repos_drifted"`
-	IssuesCreated int          `json:"issues_created"`
-	IssuesClosed  int          `json:"issues_closed"`
-	DriftEntries  []DriftEntry `json:"drift_entries,omitempty"`
+	ReposInSync   int `json:"repos_in_sync"`
+	ReposDrifted  int `json:"repos_drifted"`
+	IssuesCreated int `json:"issues_created"`
+	IssuesClosed  int `json:"issues_closed"`
+	// DuplicatesClosed counts extra open drift issues closed so that each repository and template pair keeps one
+	// (MNRACT-006). IssuesClosed counts only issues auto-closed because their drift was resolved.
+	DuplicatesClosed int          `json:"duplicates_closed"`
+	DriftEntries     []DriftEntry `json:"drift_entries,omitempty"`
+	// Errors counts the repo/template checks whose issue could not be
+	// created, updated or closed. Each failure is isolated: monitor goes on
+	// with the other targets and lists the failures in RepoErrors.
+	Errors     int         `json:"errors"`
+	RepoErrors []RepoError `json:"repo_errors,omitempty"`
+}
+
+// RepoError records a failure while managing the drift issue of one target.
+type RepoError struct {
+	Repo       string `json:"repo"`
+	TemplateID string `json:"template_id"`
+	Error      string `json:"error"`
 }
 
 // DriftEntry describes a single detected drift between expected and actual file content.
@@ -65,6 +82,11 @@ func New(cfg *config.SyncConfig, ghClient *gh.Client, centralOwner, centralRepo 
 
 // Run checks all repos in the deployment state for drift and manages drift issues.
 func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, opts Options) (*Result, error) {
+	// The same comma-separated glob list as sync's --target-filter (GH #171).
+	targetFilter, err := registry.ParseFilter(opts.TargetFilter)
+	if err != nil {
+		return nil, fmt.Errorf("--target-filter: %w", err)
+	}
 	label := m.cfg.Monitor.IssueLabel
 	if label == "" {
 		label = "steerspec-drift"
@@ -77,32 +99,41 @@ func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, o
 		destByTemplate[t.ID] = t.Destination
 	}
 
-	// Fetch existing drift issues in the central repo.
+	// Fetch the open issues in the central repo. The label is not required: a
+	// drift issue whose label was removed or renamed is still found by its
+	// fingerprint or title, so it is updated or closed rather than duplicated
+	// (MNRACT-008/009/018). Both keys are specific to one repo/template drift.
+	// An unlabeled issue counts only when a trusted author opened it, so a
+	// copied title cannot capture or close the real drift issue.
 	existingIssues, err := m.ghClient.Issues.List(ctx, m.centralOwner, m.centralRepo, &gh.IssueListOptions{
-		State:  "open",
-		Labels: []string{label},
+		State: "open",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing drift issues: %w", err)
 	}
 
-	// Index existing issues by fingerprint (preferred) and title (fallback) for fast lookup.
-	issueByFingerprint := make(map[string]*gh.Issue, len(existingIssues))
-	issueByTitle := make(map[string]*gh.Issue, len(existingIssues))
+	// Keep the trusted issues, oldest first, so the issue kept for a pair is the one that recorded its drift first.
+	var trusted []*gh.Issue
 	for _, iss := range existingIssues {
-		issueByTitle[iss.Title] = iss
-		if fp := extractFingerprint(iss.Body); fp != "" {
-			issueByFingerprint[fp] = iss
+		if iss.Trusted(label) {
+			trusted = append(trusted, iss)
 		}
 	}
+	slices.SortFunc(trusted, func(a, b *gh.Issue) int { return a.Number - b.Number })
+	// closedIssues holds the issues this run closed, so no later pair matches them.
+	closedIssues := make(map[int]bool)
 
 	now := time.Now().UTC()
 	result := &Result{}
 	driftedRepos := make(map[string]bool)
 	inSyncRepos := make(map[string]bool)
+	fail := func(repo, templateID string, err error) {
+		result.Errors++
+		result.RepoErrors = append(result.RepoErrors, RepoError{Repo: repo, TemplateID: templateID, Error: err.Error()})
+	}
 
 	for repoFullName, templates := range deployState.Repositories {
-		if opts.TargetFilter != "" && repoFullName != opts.TargetFilter {
+		if !targetFilter.Match(repoFullName) {
 			continue
 		}
 
@@ -121,7 +152,18 @@ func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, o
 			fp := driftFingerprint(repoFullName, templateID)
 
 			issTitle := driftIssueTitle(repoFullName, templateID)
-			existing := findIssueByFingerprintOrTitle(issueByFingerprint, issueByTitle, fp, issTitle)
+			existing, duplicates := pairIssues(trusted, closedIssues, fp, issTitle)
+			// Every path keeps at most one open issue for the pair (MNRACT-006), auto-close or not. A failed close
+			// is reported for this pair and does not stop the kept issue from being updated.
+			for _, dup := range duplicates {
+				if err := m.ghClient.Issues.Close(ctx, m.centralOwner, m.centralRepo, dup.Number); err != nil {
+					fail(repoFullName, templateID, fmt.Errorf("closing duplicate drift issue #%d (keeping #%d): %w",
+						dup.Number, existing.Number, err))
+					continue
+				}
+				closedIssues[dup.Number] = true
+				result.DuplicatesClosed++
+			}
 
 			content, _, err := m.ghClient.Repos.GetFileContent(ctx, owner, repo, destPath, "")
 			if err != nil {
@@ -135,7 +177,7 @@ func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, o
 					FirstDetected:   firstDetected(existing, now),
 				}
 				if err := m.reportDrift(ctx, &entry, existing, issTitle, label, result); err != nil {
-					return nil, err
+					fail(repoFullName, templateID, err)
 				}
 				driftedRepos[repoFullName] = true
 				result.DriftEntries = append(result.DriftEntries, entry)
@@ -149,11 +191,11 @@ func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, o
 				if autoClose {
 					if existing != nil {
 						if err := m.ghClient.Issues.Close(ctx, m.centralOwner, m.centralRepo, existing.Number); err != nil {
-							return nil, fmt.Errorf("closing resolved drift issue #%d: %w", existing.Number, err)
+							fail(repoFullName, templateID, fmt.Errorf("closing resolved drift issue #%d: %w", existing.Number, err))
+						} else {
+							result.IssuesClosed++
+							closedIssues[existing.Number] = true
 						}
-						result.IssuesClosed++
-						delete(issueByTitle, existing.Title)
-						delete(issueByFingerprint, fp)
 					}
 				}
 				inSyncRepos[repoFullName] = true
@@ -171,7 +213,7 @@ func (m *Monitor) Run(ctx context.Context, deployState *state.DeploymentState, o
 				FirstDetected:   firstDetected(existing, now),
 			}
 			if err := m.reportDrift(ctx, &entry, existing, issTitle, label, result); err != nil {
-				return nil, err
+				fail(repoFullName, templateID, err)
 			}
 			driftedRepos[repoFullName] = true
 			result.DriftEntries = append(result.DriftEntries, entry)
@@ -266,20 +308,30 @@ func driftFingerprint(repo, templateID string) string {
 	return hash.Fingerprint("drift", repo, templateID)
 }
 
-// findIssueByFingerprintOrTitle looks up an existing issue first by fingerprint
-// (stable across title changes), then falls back to title match.
-func findIssueByFingerprintOrTitle(
-	byFingerprint map[string]*gh.Issue,
-	byTitle map[string]*gh.Issue,
-	fp, title string,
-) *gh.Issue {
-	if iss, ok := byFingerprint[fp]; ok {
-		return iss
+// pairIssues returns the open issue to keep for one repository and template pair, and the duplicates to close. The
+// pair's issues are those carrying its fingerprint, which is stable across title changes, and legacy issues with
+// its title and no fingerprint. The oldest issue carrying the fingerprint is kept, failing that the oldest legacy
+// issue; the rest are duplicates. An issue carrying another pair's fingerprint is never kept or closed for this
+// pair, whatever its title. issues is sorted by number, and issues already closed this run are skipped.
+func pairIssues(issues []*gh.Issue, closed map[int]bool, fp, title string) (keep *gh.Issue, duplicates []*gh.Issue) {
+	var byFingerprint, byTitle []*gh.Issue
+	for _, iss := range issues {
+		if closed[iss.Number] {
+			continue
+		}
+		switch issueFP := extractFingerprint(iss.Body); {
+		case issueFP == fp:
+			byFingerprint = append(byFingerprint, iss)
+		case issueFP == "" && iss.Title == title:
+			// A legacy issue without a fingerprint. One carrying another pair's fingerprint belongs to that pair.
+			byTitle = append(byTitle, iss)
+		}
 	}
-	if iss, ok := byTitle[title]; ok {
-		return iss
+	all := slices.Concat(byFingerprint, byTitle)
+	if len(all) == 0 {
+		return nil, nil
 	}
-	return nil
+	return all[0], all[1:]
 }
 
 // extractFingerprint returns the fingerprint embedded in an issue body, or ""

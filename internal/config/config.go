@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -71,7 +72,16 @@ type SyncBehavior struct {
 	// PRTitlePrefix is the same for SyncPullRequest titles. Defaults to
 	// DefaultPRTitlePrefix.
 	PRTitlePrefix string `yaml:"pr-title-prefix,omitempty"`
+	// PRGrouping is PRGroupingTemplate (one SyncPullRequest per template for a target) or PRGroupingRepo (one per
+	// target, carrying every template that is out of date for it) (SYNCCFG-031). Defaults to PRGroupingTemplate.
+	PRGrouping string `yaml:"pr-grouping,omitempty"`
 }
+
+// The values of sync.pr-grouping (SYNCCFG-031).
+const (
+	PRGroupingTemplate = "template"
+	PRGroupingRepo     = "repo"
+)
 
 // DefaultCommitPrefix and DefaultPRTitlePrefix are the conventional-commit
 // type(scope) used for sync commits and PR titles when the config does not set
@@ -81,19 +91,24 @@ const (
 	DefaultPRTitlePrefix = "chore(steerspec-sync)"
 )
 
+// MonitorBehavior has no schedule: the trigger of the workflow that calls the
+// action schedules monitor runs, and a `schedule` key is ignored.
 type MonitorBehavior struct {
-	Schedule   string `yaml:"schedule,omitempty"`
 	IssueLabel string `yaml:"issue-label,omitempty"`
 	AutoClose  *bool  `yaml:"auto-close,omitempty"`
 }
 
+// ConflictBehavior has no schedule: the trigger of the workflow that calls the
+// action schedules conflict runs, and a `schedule` key is ignored.
 type ConflictBehavior struct {
-	Schedule   string `yaml:"schedule,omitempty"`
 	Tiers      []int  `yaml:"tiers,omitempty"`
 	IssueLabel string `yaml:"issue-label,omitempty"`
 	// AutoClose closes a conflict issue once the conflict it reported is gone
 	// (same semantics as monitor.auto-close). Defaults to true.
 	AutoClose *bool `yaml:"auto-close,omitempty"`
+	// SeverityThreshold is the lowest severity a conflict needs for an issue: critical, warning or info. Defaults to
+	// warning (CNFLACT-006).
+	SeverityThreshold string `yaml:"severity-threshold,omitempty"`
 }
 
 var (
@@ -101,9 +116,11 @@ var (
 	validTemplateTypes = map[string]bool{"claude-md": true, "skill": true, "agent": true, "config": true, "custom": true}
 	validStrategies    = map[string]bool{"mustache": true, "marker": true, "full-replace": true}
 	validConflictTiers = map[int]bool{1: true, 2: true, 3: true}
+	validSeverities    = map[string]bool{"critical": true, "warning": true, "info": true}
 	validVisibilities  = map[string]bool{"public": true, "internal": true, "private": true}
-	semverRE           = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-	sourceRepoRE       = regexp.MustCompile(`^([a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+):(.+)$`)
+	// MAJOR.MINOR.PATCH with no leading zeros (SemVer 2.0.0 §2) and no pre-release or build suffix.
+	semverRE     = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$`)
+	sourceRepoRE = regexp.MustCompile(`^([a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+):(.+)$`)
 )
 
 // ParseSource splits a template source into its repository ("owner/repo") and
@@ -113,12 +130,88 @@ func ParseSource(src string) (repo, path string, err error) {
 		return "", "", fmt.Errorf("source must not be empty")
 	}
 	if m := sourceRepoRE.FindStringSubmatch(src); m != nil {
+		if err := checkRepoPath(m[2]); err != nil {
+			return "", "", fmt.Errorf("source %q: %w", src, err)
+		}
 		return m[1], m[2], nil
 	}
 	if strings.Contains(src, ":") {
 		return "", "", fmt.Errorf("source %q must be a path or owner/repo:path", src)
 	}
+	if err := checkRepoPath(src); err != nil {
+		return "", "", fmt.Errorf("source %q: %w", src, err)
+	}
 	return "", src, nil
+}
+
+// checkRepoPath reports why p is not a path relative to a repository's root, the form a template source
+// (TMPLT-004) and destination (TMPLT-005) take: not empty, not absolute, "/" separators only, no empty, "." or
+// ".." segment (so it cannot leave the repository or name it in two ways), and no control character.
+func checkRepoPath(p string) error {
+	switch {
+	case p == "":
+		return fmt.Errorf("path must not be empty")
+	case strings.HasPrefix(p, "/"):
+		return fmt.Errorf("path %q must be relative to the repository root, not absolute", p)
+	case strings.Contains(p, `\`):
+		return fmt.Errorf("path %q must use / as separator, not \\", p)
+	case strings.ContainsFunc(p, unicode.IsControl):
+		return fmt.Errorf("path %q must not contain control characters", p)
+	}
+	for _, seg := range strings.Split(p, "/") {
+		switch seg {
+		case "":
+			return fmt.Errorf("path %q must not have an empty segment (a doubled or trailing /)", p)
+		case ".", "..":
+			return fmt.Errorf("path %q must not have a %q segment", p, seg)
+		}
+	}
+	return nil
+}
+
+// checkTemplateID reports why id cannot name a template. Sync branches embed the id (SYNCPR-002, SYNCPR-008), so it
+// must be valid inside a git ref name. "/" is allowed between non-empty segments; a segment may not start or end with
+// "." or end with ".lock", and the id may not hold "..", "@{", a space, a control character or any of ~^:?*[\.
+func checkTemplateID(id string) error {
+	switch {
+	case strings.ContainsFunc(id, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }):
+		return fmt.Errorf("must not contain whitespace or control characters")
+	case strings.ContainsAny(id, `~^:?*[\`):
+		return fmt.Errorf(`must not contain any of ~^:?*[\`)
+	case strings.Contains(id, ".."), strings.Contains(id, "@{"):
+		return fmt.Errorf(`must not contain ".." or "@{"`)
+	}
+	for _, seg := range strings.Split(id, "/") {
+		switch {
+		case seg == "":
+			return fmt.Errorf("must not have an empty segment (a leading, doubled or trailing /)")
+		case strings.HasPrefix(seg, "."), strings.HasSuffix(seg, "."), strings.HasSuffix(seg, ".lock"):
+			return fmt.Errorf(`must not have a segment starting or ending with "." or ending with ".lock"`)
+		}
+	}
+	return nil
+}
+
+// checkSharedDestinations rejects, with pr-grouping "repo", a destination shared by templates that cannot be
+// rendered one onto the other in a single file. Only the marker strategy keeps the content it is rendered onto;
+// mustache and full-replace overwrite it, so the bundle could not hold both templates.
+func checkSharedDestinations(cfg *SyncConfig) error {
+	if cfg.Sync.PRGrouping != PRGroupingRepo {
+		return nil
+	}
+	byDest := make(map[string][]int)
+	for i, tmpl := range cfg.Templates {
+		byDest[tmpl.Destination] = append(byDest[tmpl.Destination], i)
+	}
+	for i, tmpl := range cfg.Templates {
+		shared := byDest[tmpl.Destination]
+		if len(shared) > 1 && tmpl.Strategy != "marker" {
+			return fmt.Errorf("templates[%d] (%s) shares destination %s with %d other template(s): with "+
+				"sync.pr-grouping %q, templates sharing a destination must all use the marker strategy",
+				i, tmpl.ID, tmpl.Destination, len(shared)-1, PRGroupingRepo)
+		}
+	}
+	return nil
 }
 
 func Load(path string) (*SyncConfig, error) {
@@ -158,10 +251,10 @@ func ApplyDefaults(cfg *SyncConfig) {
 	if cfg.Sync.PRTitlePrefix == "" {
 		cfg.Sync.PRTitlePrefix = DefaultPRTitlePrefix
 	}
-
-	if cfg.Monitor.Schedule == "" {
-		cfg.Monitor.Schedule = "0 8 * * 1"
+	if cfg.Sync.PRGrouping == "" {
+		cfg.Sync.PRGrouping = PRGroupingTemplate
 	}
+
 	if cfg.Monitor.IssueLabel == "" {
 		cfg.Monitor.IssueLabel = "steerspec-drift"
 	}
@@ -170,9 +263,6 @@ func ApplyDefaults(cfg *SyncConfig) {
 		cfg.Monitor.AutoClose = &t
 	}
 
-	if cfg.Conflicts.Schedule == "" {
-		cfg.Conflicts.Schedule = "0 9 * * 1"
-	}
 	if len(cfg.Conflicts.Tiers) == 0 {
 		cfg.Conflicts.Tiers = []int{1, 2}
 	}
@@ -183,11 +273,18 @@ func ApplyDefaults(cfg *SyncConfig) {
 		t := true
 		cfg.Conflicts.AutoClose = &t
 	}
+	if cfg.Conflicts.SeverityThreshold == "" {
+		cfg.Conflicts.SeverityThreshold = "warning"
+	}
 }
 
 func Validate(cfg *SyncConfig) error {
 	if cfg.Version == "" {
 		return fmt.Errorf("version is required")
+	}
+	// SYNCCFG-003: the config schema version is a semver, checked like template versions (GH #175).
+	if !semverRE.MatchString(cfg.Version) {
+		return fmt.Errorf("version %q must be a semver (e.g. \"1.0.0\")", cfg.Version)
 	}
 
 	if !validAuthMethods[cfg.Auth.Method] {
@@ -211,6 +308,13 @@ func Validate(cfg *SyncConfig) error {
 		}
 	}
 
+	switch cfg.Sync.PRGrouping {
+	case "", PRGroupingTemplate, PRGroupingRepo: // "" is the default, "template"
+	default:
+		return fmt.Errorf("sync.pr-grouping %q must be one of: %s, %s", cfg.Sync.PRGrouping, PRGroupingTemplate,
+			PRGroupingRepo)
+	}
+
 	if cfg.CentralRepo != "" {
 		if matched, _ := regexp.MatchString(`^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`, cfg.CentralRepo); !matched {
 			return fmt.Errorf("central-repo must be in owner/repo format, got %q", cfg.CentralRepo)
@@ -225,6 +329,9 @@ func Validate(cfg *SyncConfig) error {
 	for i, tmpl := range cfg.Templates {
 		if tmpl.ID == "" {
 			return fmt.Errorf("templates[%d].id is required", i)
+		}
+		if err := checkTemplateID(tmpl.ID); err != nil {
+			return fmt.Errorf("templates[%d].id %q: %w", i, tmpl.ID, err)
 		}
 		if seen[tmpl.ID] {
 			return fmt.Errorf("duplicate template id: %s", tmpl.ID)
@@ -255,12 +362,22 @@ func Validate(cfg *SyncConfig) error {
 			}
 		}
 
+		if tmpl.Destination == "" {
+			return fmt.Errorf("templates[%d].destination is required", i)
+		}
+		if err := checkRepoPath(tmpl.Destination); err != nil {
+			return fmt.Errorf("templates[%d].destination: %w", i, err)
+		}
+
 		if !validTemplateTypes[tmpl.Type] {
 			return fmt.Errorf("templates[%d].type %q is not valid", i, tmpl.Type)
 		}
 		if !validStrategies[tmpl.Strategy] {
 			return fmt.Errorf("templates[%d].strategy %q is not valid", i, tmpl.Strategy)
 		}
+	}
+	if err := checkSharedDestinations(cfg); err != nil {
+		return err
 	}
 
 	if len(cfg.Targets.Include) == 0 {
@@ -271,6 +388,9 @@ func Validate(cfg *SyncConfig) error {
 		if !validConflictTiers[tier] {
 			return fmt.Errorf("conflict tier %d is not valid (must be 1, 2, or 3)", tier)
 		}
+	}
+	if t := cfg.Conflicts.SeverityThreshold; t != "" && !validSeverities[t] {
+		return fmt.Errorf("conflicts.severity-threshold %q is not valid (must be critical, warning or info)", t)
 	}
 
 	return nil

@@ -3,13 +3,11 @@ package conflict
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"strings"
+	"sort"
 
 	"github.com/SteerSpec/strspc-sync/internal/hash"
+	"github.com/SteerSpec/strspc-sync/internal/template"
 )
-
-var markerPattern = regexp.MustCompile(`(?m)^<!--\s*STEERSPEC:(\S+)\s*-->`)
 
 func (s *Scanner) runTier2(ctx context.Context, targets []string) ([]ConflictEntry, error) {
 	var entries []ConflictEntry
@@ -22,11 +20,7 @@ func (s *Scanner) runTier2(ctx context.Context, targets []string) ([]ConflictEnt
 	entries = append(entries, dupEntries...)
 
 	// 2. Section overlap detection
-	overlapEntries, err := s.checkSectionOverlap(ctx, targets)
-	if err != nil {
-		return nil, fmt.Errorf("section overlap check: %w", err)
-	}
-	entries = append(entries, overlapEntries...)
+	entries = append(entries, s.checkSectionOverlap(ctx, targets)...)
 
 	return entries, nil
 }
@@ -39,8 +33,10 @@ type skillInfo struct {
 func (s *Scanner) checkDuplicateSkills(ctx context.Context, targets []string) ([]ConflictEntry, error) {
 	var entries []ConflictEntry
 
-	// Collect skill files across all targets grouped by filename
-	skillsByName := make(map[string][]skillInfo)
+	// Collect skill files across all targets, grouped by their path in the repository: a skill is identified by its
+	// destination, so .claude/skills/a/SKILL.md and .claude/skills/b/SKILL.md are different skills even though they
+	// share a filename (CNFLDTS-009).
+	skillsByPath := make(map[string][]skillInfo)
 
 	skillTemplates := s.skillTemplatePaths()
 	for _, target := range targets {
@@ -54,19 +50,22 @@ func (s *Scanner) checkDuplicateSkills(ctx context.Context, targets []string) ([
 			if err != nil || !found {
 				continue
 			}
-			// Extract just the filename from the path
-			parts := strings.Split(path, "/")
-			filename := parts[len(parts)-1]
-
-			skillsByName[filename] = append(skillsByName[filename], skillInfo{
+			skillsByPath[path] = append(skillsByPath[path], skillInfo{
 				repo: target,
 				hash: hash.HashBytes(content),
 			})
 		}
 	}
 
-	// Flag skills with the same name but different content
-	for filename, skills := range skillsByName {
+	// Flag a skill whose content differs between repositories, in path order so the report and the issue updates
+	// are the same on every run.
+	paths := make([]string, 0, len(skillsByPath))
+	for path := range skillsByPath {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		skills := skillsByPath[path]
 		if len(skills) < 2 {
 			continue
 		}
@@ -82,9 +81,10 @@ func (s *Scanner) checkDuplicateSkills(ctx context.Context, targets []string) ([
 			entries = append(entries, ConflictEntry{
 				Severity:            SeverityWarning,
 				Type:                TypeDuplicateSkill,
-				Repo:                strings.Join(repos, ", "),
-				FilePath:            filename,
-				Description:         fmt.Sprintf("skill %q exists in %d repos with different content", filename, len(skills)),
+				Repo:                s.centralOwner + "/" + s.centralRepo,
+				Repos:               repos,
+				FilePath:            path,
+				Description:         fmt.Sprintf("skill %q exists in %d repos with different content", path, len(skills)),
 				SuggestedResolution: "Consolidate the skill into a single template or ensure intentional divergence.",
 			})
 		}
@@ -93,48 +93,48 @@ func (s *Scanner) checkDuplicateSkills(ctx context.Context, targets []string) ([
 	return entries, nil
 }
 
-func (s *Scanner) checkSectionOverlap(ctx context.Context, targets []string) ([]ConflictEntry, error) {
+// checkSectionOverlap reports a STEERSPEC:BEGIN/END section that appears in more than one marker-managed file of a
+// target (CNFLDTS-009). Sync writes each section only to its own template's destination, so a second copy was added by
+// hand or by a misconfigured template, and the two may diverge. Several marker templates may share one destination;
+// only different files count. Only well-formed sections count, so a broken marker hides neither the file's other
+// sections nor an overlap among them; tier 1 reports a broken section a template manages.
+func (s *Scanner) checkSectionOverlap(ctx context.Context, targets []string) []ConflictEntry {
 	var entries []ConflictEntry
-
-	// For each target, find all managed files with STEERSPEC markers and check for overlapping sections
 	for _, target := range targets {
 		owner, repo, err := splitRepo(target)
 		if err != nil {
-			return nil, err
+			continue
 		}
-
-		sectionSources := make(map[string]string) // section ID -> first file that owns it
-
+		owners := make(map[string]string) // section name -> first file that holds it
+		read := make(map[string]bool)     // destinations already scanned in this target
 		for _, tmpl := range s.cfg.Templates {
-			if tmpl.Strategy != "marker" {
+			if tmpl.Strategy != "marker" || read[tmpl.Destination] {
 				continue
 			}
-
+			read[tmpl.Destination] = true
 			content, found, err := s.readFile(ctx, owner, repo, tmpl.Destination)
 			if err != nil || !found {
 				continue
 			}
-
-			matches := markerPattern.FindAllStringSubmatch(string(content), -1)
-			for _, match := range matches {
-				sectionID := match[1]
-				if existing, ok := sectionSources[sectionID]; ok && existing != tmpl.Destination {
-					entries = append(entries, ConflictEntry{
-						Severity:            SeverityWarning,
-						Type:                TypeManualOverride,
-						Repo:                target,
-						FilePath:            tmpl.Destination,
-						Description:         fmt.Sprintf("STEERSPEC section %q appears in both %s and %s", sectionID, existing, tmpl.Destination),
-						SuggestedResolution: "Remove the duplicate section from one of the files.",
-					})
-				} else {
-					sectionSources[sectionID] = tmpl.Destination
+			for _, name := range template.WellFormedSectionNames(content) {
+				first, ok := owners[name]
+				if !ok {
+					owners[name] = tmpl.Destination
+					continue
 				}
+				entries = append(entries, ConflictEntry{
+					Severity:    SeverityWarning,
+					Type:        TypeSectionOverlap,
+					Repo:        target,
+					FilePath:    tmpl.Destination,
+					Description: fmt.Sprintf("STEERSPEC section %q appears in both %s and %s", name, first, tmpl.Destination),
+					SuggestedResolution: "Keep the section only in the file whose template manages it, and remove it " +
+						"from the other file or its template.",
+				})
 			}
 		}
 	}
-
-	return entries, nil
+	return entries
 }
 
 func (s *Scanner) skillTemplatePaths() []string {

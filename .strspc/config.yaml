@@ -4,7 +4,7 @@
 # Rule sources — where to fetch rules from
 rules:
   # Core rules from the SteerSpec specification
-  - source: github://SteerSpec/strspc-rules@v1.23.0/rules/core
+  - source: github://SteerSpec/strspc-rules@v1.31.0/rules/core
     scope: global
 
   # This repository's own rules (dev.steerspec.sync realm). They govern the
@@ -20,7 +20,7 @@ rules:
 # AI evaluator settings
 evaluator:
   provider: claude          # requires ANTHROPIC_API_KEY; use "null" to skip AI evaluation
-  # model: claude-sonnet-5-5   # model override
+  # model: claude-haiku-5-5    # model override (the default)
   # effort: medium             # low | medium | high
 
 # Local cache settings

@@ -53,19 +53,25 @@ func (e *Env) PRsWithPrefixState(t *testing.T, repo, state, branchPrefix string)
 	return filterPRs(e.ListPRsState(t, repo, state), branchPrefix)
 }
 
-// UnverifiedPRCommits returns the commits of PR number in repo whose signature GitHub does not verify, as
-// "sha: reason". Sync commits through createCommitOnBranch, which GitHub signs (GH #126).
-func (e *Env) UnverifiedPRCommits(t *testing.T, repo string, number int) []string {
+// PRCommit is a commit of a pull request and whether GitHub verifies its signature.
+type PRCommit struct {
+	SHA      string
+	Verified bool
+	Reason   string
+}
+
+// PRCommits returns the commits of PR number in repo, oldest first. It fails t when the PR has none.
+func (e *Env) PRCommits(t *testing.T, repo string, number int) []PRCommit {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), opTimeout)
 	defer cancel()
 	path := fmt.Sprintf("/repos/%s/%s/pulls/%d/commits", url.PathEscape(e.Org), url.PathEscape(repo), number)
 	status, body, err := e.api(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		t.Fatalf("UnverifiedPRCommits: %v", err)
+		t.Fatalf("PRCommits: %v", err)
 	}
 	if status != http.StatusOK {
-		t.Fatalf("UnverifiedPRCommits %s#%d: status %d: %s", repo, number, status, body)
+		t.Fatalf("PRCommits %s#%d: status %d: %s", repo, number, status, body)
 	}
 	var commits []struct {
 		SHA    string `json:"sha"`
@@ -77,15 +83,26 @@ func (e *Env) UnverifiedPRCommits(t *testing.T, repo string, number int) []strin
 		} `json:"commit"`
 	}
 	if err := json.Unmarshal(body, &commits); err != nil {
-		t.Fatalf("UnverifiedPRCommits: decoding: %v", err)
+		t.Fatalf("PRCommits: decoding: %v", err)
 	}
 	if len(commits) == 0 {
-		t.Fatalf("UnverifiedPRCommits %s#%d: no commits", repo, number)
+		t.Fatalf("PRCommits %s#%d: no commits", repo, number)
 	}
-	var out []string
+	out := make([]PRCommit, 0, len(commits))
 	for _, c := range commits {
-		if !c.Commit.Verification.Verified {
-			out = append(out, c.SHA+": "+c.Commit.Verification.Reason)
+		out = append(out, PRCommit{SHA: c.SHA, Verified: c.Commit.Verification.Verified, Reason: c.Commit.Verification.Reason})
+	}
+	return out
+}
+
+// UnverifiedPRCommits returns the commits of PR number in repo whose signature GitHub does not verify, as
+// "sha: reason". Sync commits through createCommitOnBranch, which GitHub signs (GH #126).
+func (e *Env) UnverifiedPRCommits(t *testing.T, repo string, number int) []string {
+	t.Helper()
+	var out []string
+	for _, c := range e.PRCommits(t, repo, number) {
+		if !c.Verified {
+			out = append(out, c.SHA+": "+c.Reason)
 		}
 	}
 	return out

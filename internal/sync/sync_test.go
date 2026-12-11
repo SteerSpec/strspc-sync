@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -39,6 +40,8 @@ type mockRepoService struct {
 	// commitMessages records, per CreateOrUpdateFile call, the "owner/repo/path/branch"
 	// key and the commit message used.
 	commitMessages map[string]string
+	// commits records each CommitFiles call.
+	commits []mockCommit
 }
 
 func newMockRepoService() *mockRepoService {
@@ -63,6 +66,10 @@ func (m *mockRepoService) GetDefaultBranch(_ context.Context, _, _ string) (stri
 	return m.defaultBranch, nil
 }
 
+func (m *mockRepoService) GetVisibility(_ context.Context, _, _ string) (string, error) {
+	return "private", nil
+}
+
 func (m *mockRepoService) GetBranchSHA(_ context.Context, _, _, branch string) (string, error) {
 	if m.branchSHAErr != nil {
 		return "", m.branchSHAErr
@@ -73,6 +80,10 @@ func (m *mockRepoService) GetBranchSHA(_ context.Context, _, _, branch string) (
 		return sha, nil
 	}
 	return "abc123sha", nil
+}
+
+func (m *mockRepoService) ListFiles(_ context.Context, _, _, _, _ string) ([]string, error) {
+	return nil, nil
 }
 
 func (m *mockRepoService) IsSymlink(_ context.Context, owner, repo, path, _ string) (bool, error) {
@@ -117,6 +128,37 @@ func (m *mockRepoService) CreateOrUpdateFile(_ context.Context, owner, repo, pat
 	return nil
 }
 
+// CommitFiles records one commit and writes each file as CreateOrUpdateFile does. createFileErr keyed by
+// "owner/repo/path/branch" for any of the files fails the whole commit, which writes nothing.
+func (m *mockRepoService) CommitFiles(_ context.Context, owner, repo, branch, _ string, files []gh.FileChange,
+	message string,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, f := range files {
+		if err, ok := m.createFileErr[fmt.Sprintf("%s/%s/%s/%s", owner, repo, f.Path, branch)]; ok {
+			return err
+		}
+	}
+	var paths []string
+	for _, f := range files {
+		key := fmt.Sprintf("%s/%s/%s/%s", owner, repo, f.Path, branch)
+		m.files[key] = f.Content
+		m.fileSHAs[key] = "newsha"
+		m.createdFiles = append(m.createdFiles, key)
+		m.commitMessages[key] = message
+		paths = append(paths, f.Path)
+	}
+	m.commits = append(m.commits, mockCommit{repo: owner + "/" + repo, branch: branch, paths: paths, message: message})
+	return nil
+}
+
+// mockCommit is one CommitFiles call.
+type mockCommit struct {
+	repo, branch, message string
+	paths                 []string
+}
+
 // mockPRService implements gh.PullRequestService for testing.
 type mockPRService struct {
 	mu       gosync.Mutex
@@ -128,6 +170,8 @@ type mockPRService struct {
 	// branchBases records the baseSHA each branch was cut from.
 	branchBases []string
 
+	// listErr, when set, is returned by List instead of the PRs.
+	listErr error
 	// createBranchErr, when set, is returned by CreateBranch instead of nil.
 	createBranchErr error
 	// deleted records the branches DeleteBranch was called for.
@@ -135,6 +179,10 @@ type mockPRService struct {
 	// createLabelErr, when set, is returned by Create alongside the created PR,
 	// like the real client does when adding the label fails.
 	createLabelErr error
+	// addLabelsErr, when set, is returned by AddLabels, which then labels nothing.
+	addLabelsErr error
+	// labeled records the PR numbers AddLabels labeled.
+	labeled []int
 	// unfilteredHeads models a response that includes other template branches.
 	unfilteredHeads bool
 	listedHeads     []string
@@ -164,6 +212,9 @@ func (m *mockPRService) List(_ context.Context, owner, repo string, opts *gh.Pul
 	key := owner + "/" + repo
 	if opts != nil && opts.Head != "" {
 		m.listedHeads = append(m.listedHeads, opts.Head)
+	}
+	if m.listErr != nil {
+		return nil, m.listErr
 	}
 	var result []*gh.PullRequest
 	for _, pr := range m.prs[key] {
@@ -224,6 +275,25 @@ func (m *mockPRService) Create(_ context.Context, owner, repo string, pr *gh.Pul
 }
 
 func (m *mockPRService) Update(_ context.Context, _, _ string, _ int, _ *gh.PullRequestUpdate) error {
+	return nil
+}
+
+func (m *mockPRService) AddLabels(_ context.Context, owner, repo string, number int, labels []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.addLabelsErr != nil {
+		return m.addLabelsErr
+	}
+	m.labeled = append(m.labeled, number)
+	for _, pr := range m.prs[owner+"/"+repo] {
+		if pr.Number == number {
+			for _, l := range labels {
+				if !slices.Contains(pr.Labels, l) {
+					pr.Labels = append(pr.Labels, l)
+				}
+			}
+		}
+	}
 	return nil
 }
 
@@ -326,6 +396,42 @@ func TestRunBasic(t *testing.T) {
 	}
 }
 
+// A sync whose targets resolve to no repository fails rather than completing with nothing done (CMPREG-003):
+// the usual cause is a token that cannot list the organization. No PR is opened.
+func TestRunFailsWhenNoTargetsResolve(t *testing.T) {
+	repoSvc := newMockRepoService() // testorg lists no repositories
+	prSvc := newMockPRService()
+
+	syncer := New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central")
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual"})
+	if !errors.Is(err, registry.ErrNoTargets) {
+		t.Fatalf("expected registry.ErrNoTargets, got %v", err)
+	}
+	if result.Status != "failed" {
+		t.Errorf("expected status failed, got %s", result.Status)
+	}
+	if len(prSvc.created) != 0 {
+		t.Errorf("expected no PRs, got %d", len(prSvc.created))
+	}
+}
+
+// --target-filter narrowing a non-empty registry to nothing is not an empty registry: the run completes with
+// no target.
+func TestRunTargetFilterMatchingNothingCompletes(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+	setupMockRepos(repoSvc)
+
+	syncer := New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central")
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", TargetFilter: "testorg/none"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "completed" || result.ReposTargeted != 0 {
+		t.Errorf("expected completed with 0 targets, got status %s, %d targets", result.Status, result.ReposTargeted)
+	}
+}
+
 func TestDryRun(t *testing.T) {
 	repoSvc := newMockRepoService()
 	prSvc := newMockPRService()
@@ -404,6 +510,58 @@ func TestTemplateFilter(t *testing.T) {
 	// Should only create PRs for claude-md template (2 repos x 1 template)
 	if result.PRsCreated != 2 {
 		t.Errorf("expected 2 PRs created (filtered to claude-md), got %d", result.PRsCreated)
+	}
+}
+
+// TestFilterLists covers the comma-separated glob lists both filters take (GH #171): before, "a,b" was one glob
+// that matched nothing.
+func TestFilterLists(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		targetFilter   string
+		templateFilter string
+		wantPRs        int
+	}{
+		{"template list", "", "claude-md, skill-*", 4},
+		{"target list", "testorg/repo-a,testorg/repo-b", "claude-md", 2},
+		{"target list one", "testorg/repo-b,testorg/none", "claude-md", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repoSvc := newMockRepoService()
+			prSvc := newMockPRService()
+			setupMockRepos(repoSvc)
+			cfg := makeTestConfig()
+			cfg.Templates = append(cfg.Templates, config.TemplateConfig{
+				ID:          "skill-review",
+				Version:     "1.0.0",
+				Type:        "skill",
+				Source:      "templates/review.md",
+				Destination: ".claude/skills/review.md",
+				Strategy:    "full-replace",
+			})
+			repoSvc.files["testorg/central/templates/review.md/"] = []byte("review content")
+
+			result, err := New(cfg, makeTestClient(repoSvc, prSvc), "testorg", "central").Run(context.Background(),
+				Options{TargetFilter: tt.targetFilter, TemplateFilter: tt.templateFilter, Trigger: "manual"})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.PRsCreated != tt.wantPRs {
+				t.Errorf("PRsCreated = %d, want %d", result.PRsCreated, tt.wantPRs)
+			}
+		})
+	}
+}
+
+func TestInvalidFilter(t *testing.T) {
+	for _, opts := range []Options{{TargetFilter: "testorg/["}, {TemplateFilter: "claude-md,["}} {
+		repoSvc := newMockRepoService()
+		setupMockRepos(repoSvc)
+		_, err := New(makeTestConfig(), makeTestClient(repoSvc, newMockPRService()), "testorg", "central").
+			Run(context.Background(), opts)
+		if err == nil {
+			t.Errorf("Run(%+v) = nil error, want an invalid pattern error", opts)
+		}
 	}
 }
 
@@ -518,6 +676,10 @@ func (f *failingPRService) Get(ctx context.Context, owner, repo string, number i
 	return f.inner.Get(ctx, owner, repo, number)
 }
 
+func (f *failingPRService) AddLabels(ctx context.Context, owner, repo string, number int, labels []string) error {
+	return f.inner.AddLabels(ctx, owner, repo, number, labels)
+}
+
 func (f *failingPRService) Close(ctx context.Context, owner, repo string, number int) error {
 	return f.inner.Close(ctx, owner, repo, number)
 }
@@ -605,6 +767,10 @@ func (s *slowPRService) Update(ctx context.Context, owner, repo string, number i
 
 func (s *slowPRService) Get(ctx context.Context, owner, repo string, number int) (*gh.PullRequest, error) {
 	return s.inner.Get(ctx, owner, repo, number)
+}
+
+func (s *slowPRService) AddLabels(ctx context.Context, owner, repo string, number int, labels []string) error {
+	return s.inner.AddLabels(ctx, owner, repo, number, labels)
 }
 
 func (s *slowPRService) Close(ctx context.Context, owner, repo string, number int) error {
@@ -774,6 +940,8 @@ func TestUpdateMessageAndMatching(t *testing.T) {
 		{"chore(steerspec-sync): update claude-md to 0.9.0", true},
 		{"[SteerSpec] Update claude-md", true},
 		{"[SteerSpec] Update claude-md (old v1)", true},
+		{"[SteerSpec] Update claude-md-extra", false},
+		{"[SteerSpec] Update claude-md-extra (old v1)", false},
 		{"chore(steerspec-sync): update claude-md-extra to 1.0.0", false},
 		{"chore(steerspec-sync): update claude-md", false},
 		{"ci(other): update claude-md to 1.0.0", false},
@@ -870,37 +1038,144 @@ func TestSYNCPR005_NoDuplicatePRs(t *testing.T) {
 	}
 }
 
-// A PR that was created but could not be labeled must still be recorded, or the
-// next run cannot find it and tries to create it again.
-func TestSyncRecordsPRWhenLabelingFails(t *testing.T) {
+// labelTestSyncer returns a syncer for one target repo, and its PR and repo mocks, with every label call failing.
+func labelTestSyncer() (*Syncer, *mockPRService, *mockRepoService) {
 	repoSvc := newMockRepoService()
 	prSvc := newMockPRService()
-	prSvc.createLabelErr = &gh.APIError{StatusCode: http.StatusForbidden, Message: "Resource not accessible"}
+	labelErr := &gh.APIError{StatusCode: http.StatusForbidden, Message: "Resource not accessible"}
+	prSvc.createLabelErr = labelErr
+	prSvc.addLabelsErr = labelErr
 	repoSvc.repos["testorg"] = []*gh.Repository{
 		{Owner: "testorg", Name: "repo-a", FullName: "testorg/repo-a", DefaultBranch: "main"},
 	}
 	repoSvc.files["testorg/central/templates/CLAUDE.md/"] = []byte("# Hello {{org_name}}")
+	return New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central"), prSvc, repoSvc
+}
 
-	syncer := New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central")
+// A sync PR MUST be labeled when it is created (SYNCPR-004). When the label call fails, the repo result is an error,
+// so the run fails, but the PR is still recorded, or the next run could not find it and would create another.
+func TestSyncReportsPRLabelFailure(t *testing.T) {
+	syncer, prSvc, _ := labelTestSyncer()
 	result, err := syncer.Run(context.Background(), Options{Trigger: "manual"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.PRsCreated != 1 || result.Errors != 0 {
-		t.Fatalf("a labeling failure must not fail the sync, got %+v", result)
+	if result.Errors != 1 || result.PRsCreated != 0 || len(prSvc.created) != 1 {
+		t.Fatalf("a label failure must be an error, got %+v", result)
+	}
+	rr := result.RepoResults[0]
+	if rr.Status != "error" || rr.PRNumber != 1 || !strings.Contains(rr.Error, "not labeled") {
+		t.Errorf("the error must name the unlabeled PR, got %+v", rr)
 	}
 	ts := syncer.state.GetTemplateState("testorg/repo-a", "claude-md")
 	if ts == nil || ts.PRNumber != 1 {
 		t.Errorf("the unlabeled PR must be recorded in state, got %+v", ts)
 	}
+}
 
-	// A forced repeat must find the unlabeled PR by its head branch, not create it again.
-	result, err = syncer.Run(context.Background(), Options{Trigger: "manual", Force: true})
+// Once labeling works again, a plain repeat, which the hash gate skips, labels the recorded open PR without
+// creating another (SYNCPR-004, SYNCPR-005).
+func TestSyncLabelsUnlabeledPRWhenSkipped(t *testing.T) {
+	syncer, prSvc, _ := labelTestSyncer()
+	if _, err := syncer.Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	prSvc.addLabelsErr = nil
+
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual"})
+	if err != nil {
+		t.Fatalf("unexpected error on repeat: %v", err)
+	}
+	if result.Errors != 0 || result.ReposSkipped != 1 || len(prSvc.created) != 1 {
+		t.Fatalf("the repeat must skip and not create a PR, got %+v, created=%d", result, len(prSvc.created))
+	}
+	if !slices.Equal(prSvc.labeled, []int{1}) {
+		t.Errorf("the repeat must label PR #1, labeled %v", prSvc.labeled)
+	}
+	pr, _ := prSvc.Get(context.Background(), "testorg", "repo-a", 1)
+	if !slices.Contains(pr.Labels, "steerspec-sync") {
+		t.Errorf("PR #1 must carry steerspec-sync, has %v", pr.Labels)
+	}
+
+	// Labeled now, so a third run labels nothing.
+	if _, err := syncer.Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error on third run: %v", err)
+	}
+	if len(prSvc.labeled) != 1 {
+		t.Errorf("a labeled PR must not be labeled again, labeled %v", prSvc.labeled)
+	}
+}
+
+// The recorded unlabeled PR is still open while the default branch already holds the rendered content (merged
+// through another change): that run records the target in sync and still labels the PR (SYNCPR-004).
+func TestSyncLabelsUnlabeledPRWhenTargetInSync(t *testing.T) {
+	syncer, prSvc, repoSvc := labelTestSyncer()
+	if _, err := syncer.Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	prSvc.addLabelsErr = nil
+	branch := "testorg/repo-a/CLAUDE.md/" + prSvc.created[0].Head
+	rendered, ok := repoSvc.files[branch]
+	if !ok {
+		t.Fatalf("no rendered file on %s", branch)
+	}
+	repoSvc.files["testorg/repo-a/CLAUDE.md/main"] = rendered
+
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", Force: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Errors != 0 || result.ReposSkipped != 1 || len(prSvc.created) != 1 {
+		t.Fatalf("an in-sync target must be skipped without a new PR, got %+v", result)
+	}
+	if !slices.Equal(prSvc.labeled, []int{1}) {
+		t.Errorf("the in-sync run must label PR #1, labeled %v", prSvc.labeled)
+	}
+}
+
+// A dry run writes nothing, so it does not label the recorded unlabeled PR either.
+func TestSyncDryRunDoesNotLabel(t *testing.T) {
+	syncer, prSvc, _ := labelTestSyncer()
+	if _, err := syncer.Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	prSvc.addLabelsErr = nil
+
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", DryRun: true})
+	if err != nil {
+		t.Fatalf("unexpected error on dry run: %v", err)
+	}
+	if result.Errors != 0 || len(prSvc.labeled) != 0 {
+		t.Errorf("a dry run must not label, got %+v, labeled %v", result, prSvc.labeled)
+	}
+}
+
+// A forced repeat updates the recorded PR by its head branch and labels it there; a label failure on that path is
+// an error too.
+func TestSyncLabelsUnlabeledPROnUpdate(t *testing.T) {
+	syncer, prSvc, _ := labelTestSyncer()
+	if _, err := syncer.Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", Force: true})
 	if err != nil {
 		t.Fatalf("unexpected error on forced repeat: %v", err)
 	}
-	if result.PRsCreated != 0 || result.PRsUpdated != 1 || len(prSvc.created) != 1 {
-		t.Errorf("forced repeat must reuse the unlabeled PR, got %+v, created=%d", result, len(prSvc.created))
+	if result.Errors != 1 || result.RepoResults[0].Status != "error" || len(prSvc.created) != 1 {
+		t.Fatalf("a label failure on update must be an error without a new PR, got %+v", result)
+	}
+
+	prSvc.addLabelsErr = nil
+	result, err = syncer.Run(context.Background(), Options{Trigger: "manual", Force: true})
+	if err != nil {
+		t.Fatalf("unexpected error on second forced repeat: %v", err)
+	}
+	if result.Errors != 0 || result.PRsUpdated != 1 || len(prSvc.created) != 1 {
+		t.Fatalf("the forced repeat must update the PR, got %+v, created=%d", result, len(prSvc.created))
+	}
+	if !slices.Equal(prSvc.labeled, []int{1}) {
+		t.Errorf("the update must label PR #1, labeled %v", prSvc.labeled)
 	}
 }
 
@@ -1063,7 +1338,7 @@ func TestSyncPRLookupKeepsTemplatesSeparate(t *testing.T) {
 	}
 }
 
-func TestSYNCPR006_CloseStalePRs(t *testing.T) {
+func TestSYNCPR007_CloseStalePRs(t *testing.T) {
 	repoSvc := newMockRepoService()
 	prSvc := newMockPRService()
 
@@ -1092,11 +1367,12 @@ func TestSYNCPR006_CloseStalePRs(t *testing.T) {
 			Labels: []string{"steerspec-sync"},
 		},
 		{
+			// No label: its label request failed or someone removed it. It is
+			// still a stale version PR and must be closed.
 			Number: 12,
 			Title:  "chore(steerspec-sync): update claude-md to 0.9.0",
 			State:  "open",
 			Head:   "steerspec-sync/claude-md/0.9.0",
-			Labels: []string{"steerspec-sync"},
 		},
 		{
 			Number: 13,
@@ -1117,16 +1393,80 @@ func TestSYNCPR006_CloseStalePRs(t *testing.T) {
 	}
 
 	if result.PRsCreated != 1 {
-		t.Errorf("SYNCPR-006: expected 1 new PR created, got %d", result.PRsCreated)
+		t.Errorf("SYNCPR-007: expected 1 new PR created, got %d", result.PRsCreated)
 	}
 
 	// The 3 stale PRs for claude-md should be closed, in both title formats.
 	if len(prSvc.closed) != 3 {
-		t.Errorf("SYNCPR-006: expected 3 stale PRs closed, got %d: %v", len(prSvc.closed), prSvc.closed)
+		t.Errorf("SYNCPR-007: expected 3 stale PRs closed, got %d: %v", len(prSvc.closed), prSvc.closed)
 	}
 	for _, n := range prSvc.closed {
 		if n == 13 {
-			t.Errorf("SYNCPR-006: PR #13 belongs to template claude-md-extra and must not be closed")
+			t.Errorf("SYNCPR-007: PR #13 belongs to template claude-md-extra and must not be closed")
+		}
+	}
+}
+
+// SYNCPR-007: closing stale PRs is configurable; with close-stale-prs: false
+// the older version PRs stay open.
+func TestSYNCPR007_CloseStalePRsDisabled(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+
+	repoSvc.repos["testorg"] = []*gh.Repository{
+		{Owner: "testorg", Name: "repo-a", FullName: "testorg/repo-a", DefaultBranch: "main"},
+	}
+	repoSvc.files["testorg/central/templates/CLAUDE.md/"] = []byte("# Hello {{org_name}}")
+	prSvc.prs["testorg/repo-a"] = []*gh.PullRequest{
+		{
+			Number: 12,
+			Title:  "chore(steerspec-sync): update claude-md to 0.9.0",
+			State:  "open",
+			Head:   "steerspec-sync/claude-md/0.9.0",
+			Labels: []string{"steerspec-sync"},
+		},
+	}
+
+	cfg := makeTestConfig()
+	off := false
+	cfg.Sync.CloseStalePRs = &off
+	client := makeTestClient(repoSvc, prSvc)
+
+	result, err := New(cfg, client, "testorg", "central").Run(context.Background(), Options{Trigger: "manual"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.PRsCreated != 1 {
+		t.Errorf("SYNCPR-007: expected 1 new PR created, got %d", result.PRsCreated)
+	}
+	if len(prSvc.closed) != 0 {
+		t.Errorf("SYNCPR-007: close-stale-prs is false, expected no PR closed, got %v", prSvc.closed)
+	}
+}
+
+// SYNCPR-005: when the lookup of open PRs fails, sync cannot tell an open PR
+// from none, so it reports an error for that target instead of opening a
+// possible duplicate.
+func TestSYNCPR005_ListErrorCreatesNoPR(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+	setupMockRepos(repoSvc)
+	prSvc.listErr = errors.New("502 bad gateway")
+
+	syncer := New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central")
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(prSvc.created) != 0 {
+		t.Fatalf("SYNCPR-005: created %d PR(s) after a failed lookup", len(prSvc.created))
+	}
+	if result.Errors == 0 {
+		t.Fatal("SYNCPR-005: expected the failed lookup to be reported as an error")
+	}
+	for _, rr := range result.RepoResults {
+		if rr.Status != "error" || !strings.Contains(rr.Error, "listing open PRs") {
+			t.Errorf("%s: status %q error %q, want a listing error", rr.Repo, rr.Status, rr.Error)
 		}
 	}
 }
@@ -1279,6 +1619,35 @@ func TestSkippedRepoReportsClosedUnmergedPR(t *testing.T) {
 	}
 	if result.PRsCreated != 1 || len(prSvc.created) != 1 {
 		t.Errorf("force must open a new PR for the closed one, got %+v created=%d", result, len(prSvc.created))
+	}
+}
+
+// GH #308, SYNCOP-009: a dry run over a skipped template looks its recorded PR up but leaves the record as it is,
+// while still reporting what a real run would.
+func TestSkippedDryRunRecordsNoPRStatus(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+	repoSvc.repos["testorg"] = []*gh.Repository{
+		{Owner: "testorg", Name: "repo-a", FullName: "testorg/repo-a", DefaultBranch: "main"},
+	}
+	repoSvc.files["testorg/central/templates/CLAUDE.md/"] = []byte("# Hello {{org_name}}")
+	rendered := []byte("# Hello testorg")
+	repoSvc.files["testorg/repo-a/CLAUDE.md/main"] = []byte("# stale")
+	repoSvc.files["testorg/central/.steerspec/deployment-state.json/"] = []byte(`{
+	  "repositories": {"testorg/repo-a": {"claude-md": {"version": "1.0.0", "hash": "` + hash.HashBytes(rendered) + `", "pr_number": 7, "pr_status": "open"}}}
+	}`)
+	prSvc.prs["testorg/repo-a"] = []*gh.PullRequest{{Number: 7, State: "closed", Merged: false, Head: "steerspec-sync/claude-md/1.0.0"}}
+
+	syncer := New(makeTestConfig(), &gh.Client{Repos: repoSvc, PullRequests: prSvc}, "testorg", "central")
+	result, err := syncer.Run(context.Background(), Options{Trigger: "manual", DryRun: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ts := syncer.state.GetTemplateState("testorg/repo-a", "claude-md"); ts == nil || ts.PRStatus != "open" {
+		t.Errorf("dry run changed the record: %+v", ts)
+	}
+	if rr := result.RepoResults[0]; rr.Status != "skipped" || !strings.Contains(rr.Error, "closed without merging") {
+		t.Errorf("dry run must report what a real run would, got %+v", rr)
 	}
 }
 
@@ -1623,7 +1992,7 @@ func TestIsAlreadyExists(t *testing.T) {
 	}
 }
 
-// A sync that cannot record its results has violated SYNCOP-008. It used to be
+// A sync that cannot record its results has violated SYNCOP-009. It used to be
 // logged and dropped, so the run reported errors:0 while writing nothing.
 func TestSaveStateFailureIsCounted(t *testing.T) {
 	repoSvc := newMockRepoService()
@@ -1648,6 +2017,21 @@ func TestSaveStateFailureIsCounted(t *testing.T) {
 	// But the run must not claim success.
 	if result.Errors != 1 {
 		t.Errorf("expected the state-save failure counted as 1 error, got %d", result.Errors)
+	}
+	// It created PRs, so it completed (SYNCOP-010).
+	if result.Status != StatusCompleted {
+		t.Errorf("status = %q, want completed: the run created PRs", result.Status)
+	}
+
+	// A run that created or updated no PR and could not record its results failed.
+	result, err = New(makeTestConfig(), makeTestClient(repoSvc, prSvc), "testorg", "central").
+		Run(context.Background(), Options{Trigger: "manual", TemplateFilter: "no-such-template"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.PRsCreated != 0 || result.PRsUpdated != 0 || result.Errors != 1 || result.Status != StatusFailed {
+		t.Errorf("created %d, updated %d, errors %d, status %q; want 0, 0, 1 and failed",
+			result.PRsCreated, result.PRsUpdated, result.Errors, result.Status)
 	}
 }
 
@@ -1738,9 +2122,9 @@ func TestPRBody_EscapesSourcePath(t *testing.T) {
 	}
 }
 
-// SYNCPR-006: a PR opened under an earlier pr-title-prefix is still stale
+// SYNCPR-007: a PR opened under an earlier pr-title-prefix is still stale
 // once a newer version supersedes it; the head branch identifies it.
-func TestSYNCPR006_CloseStalePRs_AcrossPrefixChange(t *testing.T) {
+func TestSYNCPR007_CloseStalePRs_AcrossPrefixChange(t *testing.T) {
 	repoSvc := newMockRepoService()
 	prSvc := newMockPRService()
 
@@ -1772,14 +2156,14 @@ func TestSYNCPR006_CloseStalePRs_AcrossPrefixChange(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(prSvc.closed) != 1 || prSvc.closed[0] != 20 {
-		t.Errorf("SYNCPR-006: expected only PR #20 closed, got %v", prSvc.closed)
+		t.Errorf("SYNCPR-007: expected only PR #20 closed, got %v", prSvc.closed)
 	}
 }
 
-// SYNCPR-006: template IDs may contain "/", so "guide" must not close the
+// SYNCPR-007: template IDs may contain "/", so "guide" must not close the
 // open PR of template "guide/team" even though its branch starts with
 // "steerspec-sync/guide/".
-func TestSYNCPR006_CloseStalePRs_SlashInTemplateID(t *testing.T) {
+func TestSYNCPR007_CloseStalePRs_SlashInTemplateID(t *testing.T) {
 	repoSvc := newMockRepoService()
 	prSvc := newMockPRService()
 
@@ -1811,7 +2195,7 @@ func TestSYNCPR006_CloseStalePRs_SlashInTemplateID(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(prSvc.closed) != 1 || prSvc.closed[0] != 30 {
-		t.Errorf("SYNCPR-006: expected only PR #30 closed, got %v", prSvc.closed)
+		t.Errorf("SYNCPR-007: expected only PR #30 closed, got %v", prSvc.closed)
 	}
 }
 

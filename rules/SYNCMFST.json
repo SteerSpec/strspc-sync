@@ -6,9 +6,9 @@
     "description": "The central configuration for synchronizing AI configuration files across a GitHub organization."
   },
   "rule_set": {
-    "version": "0.1.1",
-    "timestamp": "2026-11-05T07:49:16Z",
-    "hash": "blake3:090e3e70f0820cbe93d3ca89ee70426a4d835627cb1c7b58898a5d852254a38d"
+    "version": "0.9.0",
+    "timestamp": "2026-11-26T14:43:45Z",
+    "hash": "blake3:d080722da7fcfd89f15e1e1d955d960e731e169456ed7f3407eed17f9aa74b87"
   },
   "rules": [
     {
@@ -32,7 +32,7 @@
     {
       "id": "SYNCMFST-003",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST define at least one Template.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -41,7 +41,7 @@
     {
       "id": "SYNCMFST-004",
       "revision": 0,
-      "state": "D",
+      "state": "T",
       "body": "MUST define a ComponentRegistry.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "SYNCMFST-005",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "HAS a manifest version in semver format.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -59,7 +59,7 @@
     {
       "id": "SYNCMFST-006",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "MUST be expressed as YAML named `steerspec-sync.yml` at the repository root.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -68,7 +68,7 @@
     {
       "id": "SYNCMFST-007",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MAY define global template variables.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -82,7 +82,35 @@
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
+    },
+    {
+      "id": "SYNCMFST-009",
+      "revision": 0,
+      "state": "I",
+      "body": "MUST define a `targets` section with at least one `include` pattern selecting the target repositories.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-26",
+      "supersedes": "SYNCMFST-004"
     }
   ],
-  "notes": []
+  "notes": [
+    {
+      "id": "SYNCMFST-005/01",
+      "rule_ref": "SYNCMFST-005",
+      "type": "deprecation_notice",
+      "content": "Abandoned as a duplicate of SYNCCFG-003, which names the top-level version field of steerspec-sync.yml (GH #215).",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-12",
+      "revision": 0
+    },
+    {
+      "id": "SYNCMFST-006/01",
+      "rule_ref": "SYNCMFST-006",
+      "type": "deprecation_notice",
+      "content": "Abandoned as a duplicate of SYNCCFG-002 (GH #215).",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-12",
+      "revision": 0
+    }
+  ]
 }

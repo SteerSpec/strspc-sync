@@ -6,9 +6,9 @@
     "description": "The result of a conflict detection scan across target repositories."
   },
   "rule_set": {
-    "version": "0.1.2",
-    "timestamp": "2026-11-07T19:07:34Z",
-    "hash": "blake3:6d48e5d91b9f2b0f1c0831a1ffd808043742eef85f46bfbe648214771d1dc0ad"
+    "version": "0.9.29",
+    "timestamp": "2026-11-27T07:16:26Z",
+    "hash": "blake3:97faceb113ca401ba4941377a1b0daae1cd8fa9832206890a740198de65c3495"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "CNFLRPT-002",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a UUID.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "CNFLRPT-003",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a UTC timestamp.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -41,7 +41,7 @@
     {
       "id": "CNFLRPT-004",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS zero or more ConflictEntries.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "CNFLRPT-005",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS a severity summary containing counts per severity level (critical, warning, info).",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -67,9 +67,9 @@
         "parent": "CNFLRPT"
       },
       "rule_set": {
-        "version": "0.1.1",
-        "timestamp": "2026-11-05T07:49:16Z",
-        "hash": "blake3:45e299458f74b8a8705fd5ee5ebcb9d90aa2c2a7af4ba1ad4803d27e7ac319f4"
+        "version": "0.21.0",
+        "timestamp": "2026-11-27T07:16:26Z",
+        "hash": "blake3:f36ba47643be5d538861b4ea52c8a834e98e4f5891d52d98176cc976975a288f"
       },
       "rules": [
         {
@@ -84,7 +84,7 @@
         {
           "id": "CNFLENT-002",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a severity which MUST be one of: \"critical\", \"warning\", \"info\".",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -92,9 +92,9 @@
         },
         {
           "id": "CNFLENT-003",
-          "revision": 0,
-          "state": "D",
-          "body": "HAS a type which MUST be one of: \"version-drift\", \"manual-override\", \"cross-reference-broken\", \"duplicate-skill\", \"contradictory-instruction\", \"unmanaged-file\".",
+          "revision": 1,
+          "state": "I",
+          "body": "HAS a type which MUST be one of: \"version-drift\", \"manual-override\", \"cross-reference-broken\", \"duplicate-skill\", \"contradictory-instruction\", \"unmanaged-file\", \"section-overlap\".",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
@@ -102,7 +102,7 @@
         {
           "id": "CNFLENT-004",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a repository identifier in `owner/repo` format.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -111,7 +111,7 @@
         {
           "id": "CNFLENT-005",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a file path relative to the repository root.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -120,7 +120,7 @@
         {
           "id": "CNFLENT-006",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "HAS a human-readable description of the conflict.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -129,7 +129,7 @@
         {
           "id": "CNFLENT-007",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "MAY have a suggested resolution.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -137,9 +137,9 @@
         },
         {
           "id": "CNFLENT-008",
-          "revision": 0,
-          "state": "D",
-          "body": "`version-drift` IS a managed file at a version different from the expected version in DeploymentState; severity: critical.",
+          "revision": 1,
+          "state": "I",
+          "body": "`version-drift` IS a managed file whose content differs from what DeploymentState records for its expected version, unless the difference is a `manual-override`; severity: critical.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
@@ -147,7 +147,7 @@
         {
           "id": "CNFLENT-009",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "`manual-override` IS a modification to managed sections (between STEERSPEC markers) outside of the sync process; severity: warning.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -156,7 +156,7 @@
         {
           "id": "CNFLENT-010",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "`cross-reference-broken` IS a reference in CLAUDE.md to a skill or agent file that does not exist in the repository; severity: critical.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -188,6 +188,15 @@
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
+        },
+        {
+          "id": "CNFLENT-014",
+          "revision": 0,
+          "state": "I",
+          "body": "`section-overlap` IS a STEERSPEC section that appears in more than one managed file of the same repository; severity: warning.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-26",
+          "supersedes": null
         }
       ],
       "notes": [
@@ -211,9 +220,9 @@
         "parent": "CNFLRPT"
       },
       "rule_set": {
-        "version": "0.1.2",
-        "timestamp": "2026-11-07T19:07:34Z",
-        "hash": "blake3:ae07cb942d8b243288d78ca71f60f0b99faa51d4af7ea9c7719e74f702dd9ec7"
+        "version": "0.13.0",
+        "timestamp": "2026-11-26T13:40:05Z",
+        "hash": "blake3:5dcc2c08f47bc58f0872da71f75f30d61f9e234f2dc0f28a09f99730caff85b9"
       },
       "rules": [
         {
@@ -228,7 +237,7 @@
         {
           "id": "CNFLDTS-002",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "Tier 1 (deterministic) MUST include: version drift detection via hash comparison, missing file references, and unmanaged file detection.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -237,7 +246,7 @@
         {
           "id": "CNFLDTS-003",
           "revision": 0,
-          "state": "D",
+          "state": "T",
           "body": "Tier 2 (heuristic) MUST include: duplicate skill detection via filename and content hash comparison, and section overlap detection between managed files.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -254,9 +263,9 @@
         },
         {
           "id": "CNFLDTS-005",
-          "revision": 1,
-          "state": "D",
-          "body": "Tier 3 MUST NOT run unless the configuration explicitly opts into it.",
+          "revision": 2,
+          "state": "I",
+          "body": "Tier 3 MUST NOT run unless it is requested explicitly, either in the `conflicts.tiers` configuration or through the `tiers` action input (`--tiers`).",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
@@ -273,7 +282,7 @@
         {
           "id": "CNFLDTS-007",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "Each tier MUST be independently enableable.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
@@ -282,11 +291,20 @@
         {
           "id": "CNFLDTS-008",
           "revision": 0,
-          "state": "D",
+          "state": "I",
           "body": "Results from all enabled tiers MUST be combined into a single ConflictReport.",
           "added_by": "github:pleberre",
           "added_at": "2026-03-07",
           "supersedes": null
+        },
+        {
+          "id": "CNFLDTS-009",
+          "revision": 0,
+          "state": "I",
+          "body": "Tier 2 (heuristic) MUST include: duplicate skill detection via destination path and content hash comparison, and section overlap detection between managed files.",
+          "added_by": "github:pleberre",
+          "added_at": "2026-11-26",
+          "supersedes": "CNFLDTS-003"
         }
       ],
       "notes": [

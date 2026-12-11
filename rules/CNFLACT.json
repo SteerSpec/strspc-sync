@@ -6,9 +6,9 @@
     "description": "A GitHub Action that detects conflicts and inconsistencies across target repositories."
   },
   "rule_set": {
-    "version": "0.1.5",
-    "timestamp": "2026-11-07T19:07:18Z",
-    "hash": "blake3:34a246297fdff2e2061436b4c1362d51941251fab39c2c36e8db681f5ef57187"
+    "version": "0.25.0",
+    "timestamp": "2026-11-27T07:32:32Z",
+    "hash": "blake3:e735e3cf39d697ceaee3f973499125c2affd9aef7f4f017e0292cf3dbf118cee"
   },
   "rules": [
     {
@@ -50,7 +50,7 @@
     {
       "id": "CNFLACT-005",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST produce a ConflictReport as output.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -59,7 +59,7 @@
     {
       "id": "CNFLACT-006",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST create GitHub issues in the central repository for conflicts at or above the configured severity threshold.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -68,7 +68,7 @@
     {
       "id": "CNFLACT-007",
       "revision": 1,
-      "state": "D",
+      "state": "I",
       "body": "MUST NOT create duplicate issues for the same conflict.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -77,7 +77,7 @@
     {
       "id": "CNFLACT-008",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an input `config-path` (string, default: \"steerspec-sync.yml\") to specify an alternate config file path.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -85,9 +85,9 @@
     },
     {
       "id": "CNFLACT-009",
-      "revision": 0,
-      "state": "D",
-      "body": "HAS an input `target-filter` (string, optional) to limit scanning to repositories matching a glob pattern.",
+      "revision": 1,
+      "state": "I",
+      "body": "HAS an input `target-filter` (string, optional) to limit scanning to repositories whose `owner/repo` matches any of a comma-separated list of glob patterns, with the same semantics as the sync action; a malformed pattern fails the run.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -95,7 +95,7 @@
     {
       "id": "CNFLACT-010",
       "revision": 1,
-      "state": "D",
+      "state": "I",
       "body": "HAS an input `tiers` (string, optional) to override the configured detection tiers.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -104,7 +104,7 @@
     {
       "id": "CNFLACT-011",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `conflicts-found` (integer) counting total conflicts detected.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -113,7 +113,7 @@
     {
       "id": "CNFLACT-012",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `critical-count` (integer) counting critical-severity conflicts.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -122,7 +122,7 @@
     {
       "id": "CNFLACT-013",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `warning-count` (integer) counting warning-severity conflicts.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -131,7 +131,7 @@
     {
       "id": "CNFLACT-014",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `info-count` (integer) counting info-severity conflicts.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -140,7 +140,7 @@
     {
       "id": "CNFLACT-015",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "HAS an output `report` (JSON string) containing the full ConflictReport.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -149,7 +149,7 @@
     {
       "id": "CNFLACT-016",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "MUST update the existing open issue for a conflict that is still detected.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-07",

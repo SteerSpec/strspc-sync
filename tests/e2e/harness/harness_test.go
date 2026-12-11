@@ -3,6 +3,7 @@
 package harness
 
 import (
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,6 +133,26 @@ func TestFilters(t *testing.T) {
 		if got := filterIssues(issues, tc.filter); len(got) != tc.want {
 			t.Errorf("filterIssues(%q) = %d, want %d", tc.filter, len(got), tc.want)
 		}
+	}
+}
+
+// TestCleanupBranchPrefixes: cleanup sweeps the run's per-template branches and every repo-mode bundle branch, whose
+// name holds no run id, but never another run's per-template branches.
+func TestCleanupBranchPrefixes(t *testing.T) {
+	prs := []*gh.PullRequest{
+		{Number: 1, Head: "steerspec-sync/e2e-1-a/1.0.0"},
+		{Number: 2, Head: "steerspec-sync/repo/0123abcd"},
+		{Number: 3, Head: "steerspec-sync/e2e-2-a/1.0.0"},
+		{Number: 4, Head: "feature/x"},
+	}
+	var got []int
+	for _, prefix := range cleanupBranchPrefixes("1") {
+		for _, pr := range filterPRs(prs, prefix) {
+			got = append(got, pr.Number)
+		}
+	}
+	if !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("swept PRs = %v, want [1 2]", got)
 	}
 }
 
