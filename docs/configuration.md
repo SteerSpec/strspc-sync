@@ -18,12 +18,30 @@ repository running the workflow and cannot open pull requests anywhere else — 
 PAT (or a GitHub App installation token) with `contents` and `pull_requests` write access on
 every target repo. For `auth.method: github-app`, pass `app-id` and `private-key` instead.
 `auth.installation-id` is optional: without it, strspc looks up the App's installation on the
-organization the targets belong to.
+organization of the first `targets.include` pattern only. An installation token covers one
+organization, so with `github-app` keep the targets in that organization.
 
 ## Central repository
 
 `central-repo` (`owner/repo`) names the repository that holds the templates and the deployment
 state. Without it, strspc uses `GITHUB_REPOSITORY`, the repository running the workflow.
+
+## Templates
+
+Each entry of `templates`:
+
+| Key | Description |
+| --- | --- |
+| `id` | Required. Unique template identifier. |
+| `version` | Required. Template version, a full semver such as `"1.2.0"`. |
+| `type` | Required. `claude-md`, `skill`, `agent`, `config` or `custom`. |
+| `source` | Path in the central repo, or `owner/repo:path` in another repo. |
+| `sources` | Source per target visibility (`public`, `internal`, `private`); `source` is the fallback. |
+| `destination` | Required. Path in the target repo, relative to its root. |
+| `strategy` | Required. `mustache`, `marker` or `full-replace`. |
+| `variables` | Variables for this template. |
+
+A template needs `source`, `sources` or both.
 
 ## Targets
 
@@ -31,7 +49,7 @@ state. Without it, strspc uses `GITHUB_REPOSITORY`, the repository running the w
 | --- | --- |
 | `include` | Required. `owner/glob` patterns of the repositories to sync, such as `my-org/*`. |
 | `exclude` | `owner/glob` patterns of repositories to leave out; wins over `include` and `topics`. |
-| `topics` | GitHub topics; repositories of the included organizations that carry one are targets too. |
+| `topics` | GitHub topics; a repository that carries one is a target if its organization is named in `include`. |
 | `overrides` | Per-repository settings, each naming its repository in `repo` (`owner/repo`). |
 
 An override can set:
