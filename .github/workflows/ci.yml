@@ -21,6 +21,10 @@ jobs:
       pull-requests: read
     with:
       path: rules/
+      # A PR into main (a develop promotion or a release PR), and the push that merges it, aggregate several rule PRs,
+      # so their diff shows lifecycle jumps such as D -> I that each PR into develop already validated one step at a
+      # time. Schema validation and lint still run on main.
+      diff: ${{ github.base_ref != 'main' && github.ref != 'refs/heads/main' }}
 
   check:
     uses: SteerSpec/.github/.github/workflows/strspc-check.yml@main
