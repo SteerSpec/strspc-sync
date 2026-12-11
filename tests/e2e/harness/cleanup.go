@@ -36,8 +36,8 @@ func (e *Env) Cleanup(t *testing.T) {
 }
 
 // CleanupAll first restores every file this Env changed to its pre-run content (or removes it if it did not exist),
-// then closes the open pull requests whose head branch starts with steerspec-sync/e2e-<RunID>-, deletes those
-// branches, and closes the open issues mentioning the run's template prefix (e2e-<RunID>-) in the title or body,
+// then closes the open pull requests whose head branch starts with steerspec-sync/e2e-<RunID>- or BundleBranchPrefix,
+// deletes those branches, and closes the open issues mentioning the run's template prefix (e2e-<RunID>-) in the title or body,
 // across the central repo and all target repos. It keeps going after a failure and returns the joined errors.
 func CleanupAll(ctx context.Context, e *Env) error {
 	var errs []error
@@ -59,25 +59,27 @@ func CleanupAll(ctx context.Context, e *Env) error {
 
 func (e *Env) cleanupRepo(ctx context.Context, repo string) error {
 	var errs []error
-	prefix := e.BranchPrefix()
+	prefixes := cleanupBranchPrefixes(e.RunID)
 
 	prs, err := e.listPRs(ctx, repo, "open")
 	if err != nil {
 		errs = append(errs, err)
 	}
-	for _, pr := range filterPRs(prs, prefix) {
-		if err := e.Client.PullRequests.Close(ctx, e.Org, repo, pr.Number); err != nil {
-			errs = append(errs, fmt.Errorf("closing PR #%d: %w", pr.Number, err))
+	for _, prefix := range prefixes {
+		for _, pr := range filterPRs(prs, prefix) {
+			if err := e.Client.PullRequests.Close(ctx, e.Org, repo, pr.Number); err != nil {
+				errs = append(errs, fmt.Errorf("closing PR #%d: %w", pr.Number, err))
+			}
 		}
-	}
 
-	branches, err := e.branchesWithPrefix(ctx, repo, prefix)
-	if err != nil {
-		errs = append(errs, err)
-	}
-	for _, b := range branches {
-		if err := e.deleteBranch(ctx, repo, b); err != nil {
+		branches, err := e.branchesWithPrefix(ctx, repo, prefix)
+		if err != nil {
 			errs = append(errs, err)
+		}
+		for _, b := range branches {
+			if err := e.deleteBranch(ctx, repo, b); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 
@@ -95,6 +97,16 @@ func (e *Env) cleanupRepo(ctx context.Context, repo string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// BundleBranchPrefix starts the branch of a repo-mode sync PR (sync.pr-grouping: repo): steerspec-sync/repo/<hash>,
+// where the hash covers the template ids and versions it carries. The branch holds no run id, so in the dedicated,
+// serialized testbed any such branch or open PR is a leftover of a test run, as the labelled issues below are.
+const BundleBranchPrefix = "steerspec-sync/repo/"
+
+// cleanupBranchPrefixes are the head-branch prefixes whose open PRs and branches cleanup removes for runID.
+func cleanupBranchPrefixes(runID string) []string {
+	return []string{branchPrefix(runID), BundleBranchPrefix}
 }
 
 // runIssueLabels are the labels strspc gives drift and conflict issues. Conflict issues are titled by conflict type and
