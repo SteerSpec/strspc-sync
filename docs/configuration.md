@@ -17,6 +17,34 @@ The `token` input defaults to the workflow's own `GITHUB_TOKEN`, which is scoped
 repository running the workflow and cannot open pull requests anywhere else — so pass a
 PAT (or a GitHub App installation token) with `contents` and `pull_requests` write access on
 every target repo. For `auth.method: github-app`, pass `app-id` and `private-key` instead.
+`auth.installation-id` is optional: without it, strspc looks up the App's installation on the
+organization the targets belong to.
+
+## Central repository
+
+`central-repo` (`owner/repo`) names the repository that holds the templates and the deployment
+state. Without it, strspc uses `GITHUB_REPOSITORY`, the repository running the workflow.
+
+## Targets
+
+| Key | Description |
+| --- | --- |
+| `include` | Required. `owner/glob` patterns of the repositories to sync, such as `my-org/*`. |
+| `exclude` | `owner/glob` patterns of repositories to leave out; wins over `include` and `topics`. |
+| `topics` | GitHub topics; repositories of the included organizations that carry one are targets too. |
+| `overrides` | Per-repository settings, each naming its repository in `repo` (`owner/repo`). |
+
+An override can set:
+
+| Key | Description |
+| --- | --- |
+| `default_branch` | Base branch of the repository's sync pull requests, instead of its default branch. |
+| `variables` | Variables for this repository; they replace global `variables` of the same name. |
+| `include_templates` | Template IDs: only these are synced to the repository; `exclude_templates` is then ignored. |
+| `exclude_templates` | Template IDs not synced to the repository. |
+
+Variables are merged in this order, later winning: global `variables`, the override's `variables`,
+the template's own `variables`, then the built-ins `repo_name`, `repo_owner` and `repo_full_name`.
 
 Sync commits files through the GraphQL `createCommitOnBranch` mutation, which GitHub signs for
 every token type, so its commits pass rulesets that require verified signatures with a PAT as
