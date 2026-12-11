@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.5.0](https://github.com/SteerSpec/strspc-sync/compare/v0.4.5...v0.5.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** a config whose top-level version is not a full semver, such as "1.0", now fails to load. Use "1.0.0".
+
+### Features
+
+* **sync:** option to open one pull request per repository (sync.pr-grouping: repo) ([#289](https://github.com/SteerSpec/strspc-sync/issues/289)) ([36149bb](https://github.com/SteerSpec/strspc-sync/commit/36149bb1e00e1079d989555339228adfec235a40))
+
+
+### Bug Fixes
+
+* close the code gaps blocking ten [#147](https://github.com/SteerSpec/strspc-sync/issues/147) rules ([#200](https://github.com/SteerSpec/strspc-sync/issues/200)) ([519371f](https://github.com/SteerSpec/strspc-sync/commit/519371f513b092d223ecc63112e7bceef53ce7a7))
+* **config:** reject leading zeros in semver versions ([#213](https://github.com/SteerSpec/strspc-sync/issues/213)) ([8d47d09](https://github.com/SteerSpec/strspc-sync/commit/8d47d0909cb6755d4bd76243ff20d0694ec481fa))
+* **config:** validate template sources and destinations as repository-relative paths ([#238](https://github.com/SteerSpec/strspc-sync/issues/238)) ([4823e5b](https://github.com/SteerSpec/strspc-sync/commit/4823e5b6f6cfb8b2990c1ba53a9567c64b9d3e47)), closes [#237](https://github.com/SteerSpec/strspc-sync/issues/237)
+* **config:** validate the top-level version as a semver ([#194](https://github.com/SteerSpec/strspc-sync/issues/194)) ([f353603](https://github.com/SteerSpec/strspc-sync/commit/f35360337ff47d0cba68635d34be06bd347818e7)), closes [#175](https://github.com/SteerSpec/strspc-sync/issues/175)
+* **conflict:** compare duplicate skills by destination path, not bare filename ([#249](https://github.com/SteerSpec/strspc-sync/issues/249)) ([14afdc1](https://github.com/SteerSpec/strspc-sync/commit/14afdc13fcb9d623bb8d689a632236ad336b658e))
+* **conflict:** detect unmanaged files under .claude/ in tier 1 ([#251](https://github.com/SteerSpec/strspc-sync/issues/251)) ([fb6602a](https://github.com/SteerSpec/strspc-sync/commit/fb6602a39fc861958a04be00c914e1c72adf2fb8))
+* **conflict:** file conflict issues in the central repository above a severity threshold ([#275](https://github.com/SteerSpec/strspc-sync/issues/275)) ([a1cacfa](https://github.com/SteerSpec/strspc-sync/commit/a1cacfabf087f9b08709775a3f829d4d6d4b6aeb))
+* **conflict:** report managed-section edits as manual-override ([#273](https://github.com/SteerSpec/strspc-sync/issues/273)) ([3e673de](https://github.com/SteerSpec/strspc-sync/commit/3e673de2cf8a4098441b58a932bc64d461606492))
+* **conflict:** validate conflict types and list duplicate-skill repositories separately ([#272](https://github.com/SteerSpec/strspc-sync/issues/272)) ([69fe603](https://github.com/SteerSpec/strspc-sync/commit/69fe60387d7b6c5bbcd7901bd0d79e17bf0b0e3d))
+* fail sync and conflict when targets resolve to no repository ([#232](https://github.com/SteerSpec/strspc-sync/issues/232)) ([2d99307](https://github.com/SteerSpec/strspc-sync/commit/2d99307e1f3fef0d4f9a10fd4af777443d920447)), closes [#231](https://github.com/SteerSpec/strspc-sync/issues/231)
+* **filter:** one comma-separated glob list for target-filter and template-filter ([#193](https://github.com/SteerSpec/strspc-sync/issues/193)) ([0786720](https://github.com/SteerSpec/strspc-sync/commit/07867201ed746abcb7c2a153bdcb1f49c678f005)), closes [#171](https://github.com/SteerSpec/strspc-sync/issues/171)
+* **github:** case-insensitive label trust, keep GitHub's message after retries ([#202](https://github.com/SteerSpec/strspc-sync/issues/202)) ([e2d71ad](https://github.com/SteerSpec/strspc-sync/commit/e2d71ad036f48fce3a66621e4c1c13e24d8e65ef))
+* **github:** retry rate limits in the GitHub App token exchange ([#206](https://github.com/SteerSpec/strspc-sync/issues/206)) ([a0be34b](https://github.com/SteerSpec/strspc-sync/commit/a0be34bc155fad8f705d7223053d2f0ba2ddd095)), closes [#205](https://github.com/SteerSpec/strspc-sync/issues/205)
+* **monitor:** close duplicate open drift issues for a repository and template ([#258](https://github.com/SteerSpec/strspc-sync/issues/258)) ([0f63a74](https://github.com/SteerSpec/strspc-sync/commit/0f63a744ff46f54ce4c5ea97a107ef96cce1d3e7))
+* **sync:** give the sync run trigger a type with its three values ([#271](https://github.com/SteerSpec/strspc-sync/issues/271)) ([027418b](https://github.com/SteerSpec/strspc-sync/commit/027418bb5f6919cb4f24c0a8d400f9b298e8021c))
+* **sync:** leave the recorded PR status alone in a dry run on hash skip ([#310](https://github.com/SteerSpec/strspc-sync/issues/310)) ([a694ad6](https://github.com/SteerSpec/strspc-sync/commit/a694ad6ef7c266d58af81141289e626a429cb711)), closes [#308](https://github.com/SteerSpec/strspc-sync/issues/308)
+* **sync:** report label failures and re-label unlabeled sync PRs ([#236](https://github.com/SteerSpec/strspc-sync/issues/236)) ([4bde809](https://github.com/SteerSpec/strspc-sync/commit/4bde8090215d19a414aa29343a5ab70f836f6878))
+
+
+### Documentation
+
+* define the 1.0 compatibility policy ([#195](https://github.com/SteerSpec/strspc-sync/issues/195)) ([980c66b](https://github.com/SteerSpec/strspc-sync/commit/980c66ba303df06df256e74521efcaa48b29570e))
+* explain one PR per template per repo and how to merge sync PRs ([#283](https://github.com/SteerSpec/strspc-sync/issues/283)) ([3f162d7](https://github.com/SteerSpec/strspc-sync/commit/3f162d7c0f673ba3405cad5f51334873e5b8c011))
+
 ## [0.4.5](https://github.com/SteerSpec/strspc-sync/compare/v0.4.4...v0.4.5) (2026-11-08)
 
 
