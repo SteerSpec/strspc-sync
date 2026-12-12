@@ -153,7 +153,7 @@ func (s *Syncer) Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 
 	// Resolve targets
-	targets, err := s.reg.Resolve(ctx, s.cfg.Targets, s.cfg.Variables)
+	targets, err := s.reg.Resolve(ctx, s.cfg.Targets)
 	if err != nil {
 		result.Status = StatusFailed
 		return result, fmt.Errorf("resolving targets: %w", err)
@@ -377,15 +377,15 @@ func (s *Syncer) render(ctx context.Context, target registry.ResolvedTarget, tmp
 		return fail("reading template source: %v", err)
 	}
 
-	// Merge variables: global < target < template
+	// Merge variables: global < template < override (SYNCCFG-045, SYNCCFG-046), then the built-ins.
 	vars := make(map[string]string)
 	for k, v := range s.cfg.Variables {
 		vars[k] = v
 	}
-	for k, v := range target.Variables {
+	for k, v := range tmpl.Variables {
 		vars[k] = v
 	}
-	for k, v := range tmpl.Variables {
+	for k, v := range target.Variables {
 		vars[k] = v
 	}
 	// Add built-in variables
