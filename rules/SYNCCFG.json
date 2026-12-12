@@ -6,9 +6,9 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.49.33",
-    "timestamp": "2026-12-12T10:37:06Z",
-    "hash": "blake3:327852f9ceffe8a2f236a2f6d3ae7aa4b0828d5a660b553a586e8859d48d68af"
+    "version": "0.73.0",
+    "timestamp": "2026-12-12T10:46:33Z",
+    "hash": "blake3:fb616b71f8ed00f55a133e61de003b8134489bfd1c5f731b6b6b278d5a858afc"
   },
   "rules": [
     {
@@ -293,7 +293,7 @@
     {
       "id": "SYNCCFG-032",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "MAY contain a `central-repo` field naming the central repository as \"owner/repo\".",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -302,7 +302,7 @@
     {
       "id": "SYNCCFG-033",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "When `central-repo` is absent, strspc MUST take the central repository from the `GITHUB_REPOSITORY` environment variable.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -311,7 +311,7 @@
     {
       "id": "SYNCCFG-034",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "When using \"github-app\", the `auth` section MAY define `installation-id`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -320,7 +320,7 @@
     {
       "id": "SYNCCFG-035",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "When using \"github-app\" without an `installation-id`, strspc MUST look up the App installation of the organization named by the first `targets.include` pattern.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -329,7 +329,7 @@
     {
       "id": "SYNCCFG-036",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "Each entry of `templates` MUST define `id`, `version`, `type`, `destination` and `strategy`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -338,7 +338,7 @@
     {
       "id": "SYNCCFG-037",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "Each entry of `templates` MUST define `source`, `sources` or both, a plain source and per-visibility sources as TMPLT-010 describes.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -347,7 +347,7 @@
     {
       "id": "SYNCCFG-038",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "Each entry of `templates` MAY define `variables` as a map of template-specific variables.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -356,7 +356,7 @@
     {
       "id": "SYNCCFG-039",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `targets` section MUST define `include` as a non-empty list of \"owner/glob\" repository patterns.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -365,7 +365,7 @@
     {
       "id": "SYNCCFG-040",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `targets` section MAY define `exclude` as a list of \"owner/glob\" repository patterns.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -374,7 +374,7 @@
     {
       "id": "SYNCCFG-041",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "A repository that an `exclude` pattern matches MUST NOT be a target, even when an `include` pattern or a topic matches it.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -383,7 +383,7 @@
     {
       "id": "SYNCCFG-042",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `targets` section MAY define `topics` as a list of GitHub topics; a repository of an organization named by `targets.include` that carries one of them is a target.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -392,7 +392,7 @@
     {
       "id": "SYNCCFG-043",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `targets` section MAY define `overrides`, a list of per-repository settings that each name their repository in `repo` as \"owner/repo\".",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -401,7 +401,7 @@
     {
       "id": "SYNCCFG-044",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "An override MAY define `default-branch`, which replaces the default branch of its repository as the base of that repository's SyncPullRequests.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -410,7 +410,7 @@
     {
       "id": "SYNCCFG-045",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "An override MAY define `variables`, which take precedence over the global `variables` of the same name for its repository.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -419,7 +419,7 @@
     {
       "id": "SYNCCFG-046",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `variables` of an override MUST take precedence over the `variables` of a template with the same name for its repository.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -428,7 +428,7 @@
     {
       "id": "SYNCCFG-047",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "An override MAY define `include-templates`, a list of template IDs; when it is non-empty, only those templates are synced to its repository.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -437,7 +437,7 @@
     {
       "id": "SYNCCFG-048",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "An override MAY define `exclude-templates`, a list of template IDs that are not synced to its repository.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -446,7 +446,7 @@
     {
       "id": "SYNCCFG-049",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The configuration MUST be rejected when an override defines both `include-templates` and `exclude-templates`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -455,7 +455,7 @@
     {
       "id": "SYNCCFG-050",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `sync` section MAY define `commit-prefix` as a string (default: \"chore(steerspec-sync)\") that begins the message of every commit sync writes.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -464,7 +464,7 @@
     {
       "id": "SYNCCFG-051",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `sync` section MAY define `pr-title-prefix` as a string (default: \"chore(steerspec-sync)\") that begins the title of every SyncPullRequest.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -473,7 +473,7 @@
     {
       "id": "SYNCCFG-052",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The `conflicts` section MAY define `auto-close` as a boolean (default: true) controlling whether a conflict issue is auto-closed once the conflict it reports is gone.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -482,7 +482,7 @@
     {
       "id": "SYNCCFG-053",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "strspc MUST accept `default_branch`, `include_templates` and `exclude_templates` in an override as deprecated aliases of `default-branch`, `include-templates` and `exclude-templates`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -491,7 +491,7 @@
     {
       "id": "SYNCCFG-054",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "The configuration MUST be rejected when the `include-templates` or `exclude-templates` of an override names a template ID that `templates` does not define.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -500,7 +500,7 @@
     {
       "id": "SYNCCFG-055",
       "revision": 1,
-      "state": "D",
+      "state": "P",
       "body": "strspc MUST log a warning when the `repo` of an override matches no repository that the `targets` section resolves to.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
