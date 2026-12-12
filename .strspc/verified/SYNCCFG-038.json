@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-038",
+  "revision": 0,
+  "body_hash": "blake3:a1d7b56f60e22e9f62fe9dbadaffa4b7fcc72947664dd40b9e18d2ef7d23a16d",
+  "promoted_at": "2026-12-12T14:53:53Z",
+  "entity_version": "0.78.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.9,
+  "explanation": "The rule is permissive (MAY): the TemplateConfig struct defines a per-template variables map with yaml tag `variables,omitempty`, and sync.go merges tmpl.Variables when rendering, so the template-level variables option is implemented and honoured.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 46,
+      "excerpt": "Variables map[string]string `yaml:\"variables,omitempty\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 385,
+      "excerpt": "for k, v := range tmpl.Variables {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync_test.go",
+      "line": 2232,
+      "excerpt": "cfg.Templates[0].Variables = map[string]string{\"b\": \"template\", \"c\": \"template\"}",
+      "line_confirmed": true
+    }
+  ]
+}

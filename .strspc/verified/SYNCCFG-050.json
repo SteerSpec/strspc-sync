@@ -1,0 +1,43 @@
+{
+  "rule_id": "SYNCCFG-050",
+  "revision": 0,
+  "body_hash": "blake3:bb6b91054427646c01c63e89879e71afe70246d2363b2ec3f58d93a453075834",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.89.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.9,
+  "explanation": "The sync section defines commit-prefix with the documented default, and sync uses it for per-template commits, bundle commits and state commits.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 124,
+      "excerpt": "CommitPrefix string `yaml:\"commit-prefix,omitempty\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 143,
+      "excerpt": "const DefaultCommitPrefix  = \"chore(steerspec-sync)\"",
+      "line_confirmed": false
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 837,
+      "excerpt": "func (s *Syncer) commitPrefix() string {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 553,
+      "excerpt": "commitMsg := updateMessage(s.commitPrefix(), tmpl.ID, tmpl.Version)",
+      "line_confirmed": true
+    }
+  ]
+}

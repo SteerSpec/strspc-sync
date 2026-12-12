@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-052",
+  "revision": 0,
+  "body_hash": "blake3:fbc6a1c4be6a3e8b25442a5cbb9acf665145d1faa550739775819f25a80aa715",
+  "promoted_at": "2026-12-12T14:53:55Z",
+  "entity_version": "0.91.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The conflicts section defines auto-close, defaults it to true when unset, and the conflict scanner gates closing resolved issues on it.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 161,
+      "excerpt": "AutoClose *bool `yaml:\"auto-close,omitempty\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 326,
+      "excerpt": "if cfg.Conflicts.AutoClose == nil {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/conflict/conflict.go",
+      "line": 793,
+      "excerpt": "autoClose := s.cfg.Conflicts.AutoClose == nil || *s.cfg.Conflicts.AutoClose",
+      "line_confirmed": true
+    }
+  ]
+}

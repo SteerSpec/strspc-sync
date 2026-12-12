@@ -1,0 +1,31 @@
+{
+  "rule_id": "SYNCCFG-041",
+  "revision": 0,
+  "body_hash": "blake3:6ea75cbc44b0ea46800d7f420333cdd25a6b84d6040972b59432a70ae8eee5ca",
+  "promoted_at": "2026-12-12T14:53:53Z",
+  "entity_version": "0.81.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "Excluded repositories are removed from the target map after include and topic resolution, so an exclude match cannot remain a target. A test covers this.",
+  "evidence": [
+    {
+      "file": "internal/registry/registry.go",
+      "line": 137,
+      "excerpt": "delete(repoMap, fullName)",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/registry/registry_test.go",
+      "line": 72,
+      "excerpt": "func TestResolveExclusion(t *testing.T) {",
+      "line_confirmed": true
+    }
+  ]
+}

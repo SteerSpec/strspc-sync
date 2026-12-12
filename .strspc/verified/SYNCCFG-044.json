@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-044",
+  "revision": 0,
+  "body_hash": "blake3:c0bd859c669c7c03d66a6fc8c9933e25c4816ebf1514ef42535d456a069dac47",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.84.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The override's default-branch field is defined, applied to the resolved target in the registry, and the sync base SHA is cut from that target's default branch. The rule is satisfied.",
+  "evidence": [
+    {
+      "file": "internal/registry/registry.go",
+      "line": 158,
+      "excerpt": "if override.DefaultBranch != \"\" {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/registry/registry.go",
+      "line": 159,
+      "excerpt": "rt.DefaultBranch = override.DefaultBranch",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 972,
+      "excerpt": "func (s *Syncer) getBaseSHA(ctx context.Context, owner, repo, branch string) (string, error) {",
+      "line_confirmed": true
+    }
+  ]
+}
