@@ -166,8 +166,9 @@ func (r *Registry) Resolve(ctx context.Context, targets config.TargetsConfig) ([
 		results = append(results, rt)
 	}
 
-	// SYNCCFG-055: an override whose repo is not a target of this run (misspelt, excluded, or outside include and
-	// topics) would otherwise be ignored without a word.
+	// SYNCCFG-055: an override whose repo the targets section does not resolve to (misspelt, excluded, or outside
+	// include and topics) would otherwise be ignored without a word. A run's --target-filter is applied after this,
+	// so an override for a repository the filter leaves out is not reported.
 	for _, o := range targets.Overrides {
 		if _, ok := repoMap[o.Repo]; !ok {
 			sslog.L().Warn("override matches no target repository",

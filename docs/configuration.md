@@ -65,8 +65,8 @@ Variables are merged in this order, later winning: global `variables`, the templ
 the override's `variables`, then the built-ins `repo_name`, `repo_owner` and `repo_full_name`.
 
 The configuration is rejected when an override sets both `include-templates` and `exclude-templates`,
-or names a template ID that `templates` does not define. An override whose `repo` is not a target of
-the run is logged as a warning.
+or names a template ID that `templates` does not define. An override whose `repo` matches no repository
+that `targets` resolves to is logged as a warning.
 
 The snake_case keys `default_branch`, `include_templates` and `exclude_templates` of earlier releases
 are still accepted, with a deprecation warning; setting a key under both spellings is an error.
