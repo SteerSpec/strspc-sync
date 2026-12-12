@@ -468,8 +468,8 @@ func checkOverrides(overrides []TargetOverride, templateIDs map[string]bool) err
 		}{{"include-templates", o.IncludeTemplates}, {"exclude-templates", o.ExcludeTemplates}} {
 			for _, id := range list.ids {
 				if !templateIDs[id] {
-					return fmt.Errorf("targets.overrides[%d] (%s) %s names template %q, which templates does "+
-						"not define", i, o.Repo, list.key, id)
+					return fmt.Errorf("targets.overrides[%d] (%s) %s names template %q, which is not "+
+						"defined in templates", i, o.Repo, list.key, id)
 				}
 			}
 		}
