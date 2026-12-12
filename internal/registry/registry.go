@@ -30,9 +30,11 @@ type RepoLister interface {
 
 // ResolvedTarget represents a fully resolved target repository.
 type ResolvedTarget struct {
-	Repo             string
-	DefaultBranch    string
-	Visibility       string
+	Repo          string
+	DefaultBranch string
+	Visibility    string
+	// Variables holds the variables of the repository's override only (SYNCCFG-045, SYNCCFG-046); the caller merges
+	// them over the global and template variables.
 	Variables        map[string]string
 	ExcludeTemplates []string
 	IncludeTemplates []string
@@ -54,7 +56,7 @@ func New(lister RepoLister) *Registry {
 }
 
 // Resolve resolves the targets configuration into a list of ResolvedTargets.
-func (r *Registry) Resolve(ctx context.Context, targets config.TargetsConfig, globalVars map[string]string) ([]ResolvedTarget, error) {
+func (r *Registry) Resolve(ctx context.Context, targets config.TargetsConfig) ([]ResolvedTarget, error) {
 	repoMap := make(map[string]*ResolvedRepo)
 
 	// Orgs named by include patterns. Topic resolution is confined to these:
@@ -146,30 +148,32 @@ func (r *Registry) Resolve(ctx context.Context, targets config.TargetsConfig, gl
 	// Build resolved targets
 	var results []ResolvedTarget
 	for _, repo := range repoMap {
-		vars := make(map[string]string, len(globalVars))
-		for k, v := range globalVars {
-			vars[k] = v
-		}
-
 		rt := ResolvedTarget{
 			Repo:          repo.FullName,
 			DefaultBranch: repo.DefaultBranch,
 			Visibility:    repo.Visibility,
-			Variables:     vars,
 		}
 
 		if override, ok := overrideIndex[repo.FullName]; ok {
 			if override.DefaultBranch != "" {
 				rt.DefaultBranch = override.DefaultBranch
 			}
-			for k, v := range override.Variables {
-				rt.Variables[k] = v
-			}
+			rt.Variables = override.Variables
 			rt.ExcludeTemplates = override.ExcludeTemplates
 			rt.IncludeTemplates = override.IncludeTemplates
 		}
 
 		results = append(results, rt)
+	}
+
+	// SYNCCFG-055: an override whose repo the targets section does not resolve to (misspelt, excluded, or outside
+	// include and topics) would otherwise be ignored without a word. A run's --target-filter is applied after this,
+	// so an override for a repository the filter leaves out is not reported.
+	for _, o := range targets.Overrides {
+		if _, ok := repoMap[o.Repo]; !ok {
+			sslog.L().Warn("override matches no target repository",
+				"operation", "resolve", "repo", o.Repo)
+		}
 	}
 
 	if len(results) == 0 {

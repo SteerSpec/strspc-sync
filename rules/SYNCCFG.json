@@ -6,9 +6,9 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.49.31",
-    "timestamp": "2026-12-11T19:18:12Z",
-    "hash": "blake3:74d664bc0701d537e90fcd03490b1cc174b54700588f0d649de7f07501e07303"
+    "version": "0.49.33",
+    "timestamp": "2026-12-12T10:37:06Z",
+    "hash": "blake3:327852f9ceffe8a2f236a2f6d3ae7aa4b0828d5a660b553a586e8859d48d68af"
   },
   "rules": [
     {
@@ -499,9 +499,9 @@
     },
     {
       "id": "SYNCCFG-055",
-      "revision": 0,
+      "revision": 1,
       "state": "D",
-      "body": "strspc MUST log a warning when the `repo` of an override matches no target of the run.",
+      "body": "strspc MUST log a warning when the `repo` of an override matches no repository that the `targets` section resolves to.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
       "supersedes": null
@@ -524,6 +524,15 @@
       "content": "A workflow with an on.schedule trigger of cron '0 9 * * 1' runs the conflict action every Monday at 09:00 UTC.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-21",
+      "revision": 0
+    },
+    {
+      "id": "SYNCCFG-055/01",
+      "rule_ref": "SYNCCFG-055",
+      "type": "clarification",
+      "content": "A run's --target-filter narrows the targets it acts on, not the targets the configuration resolves to: an override for a repository the filter leaves out is not reported.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-12-12",
       "revision": 0
     }
   ]

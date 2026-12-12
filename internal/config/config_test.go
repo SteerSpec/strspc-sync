@@ -1,11 +1,15 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	sslog "github.com/SteerSpec/strspc-sync/internal/log"
 )
 
 const validConfig = `
@@ -671,5 +675,155 @@ func TestValidationTemplateIDIsRefSafe(t *testing.T) {
 	bad := strings.Replace(validConfig, "id: claude-md", `id: "a b"`, 1)
 	if _, err := Load(writeConfig(t, bad)); err == nil || !strings.Contains(err.Error(), "templates[0].id") {
 		t.Errorf("Load with id %q: got %v, want a templates[0].id error", "a b", err)
+	}
+}
+
+// overrideConfig is validConfig with a second template and the given override entry (indented as a list item).
+func overrideConfig(override string) string {
+	return validConfig + `  overrides:
+` + override + `
+`
+}
+
+const twoTemplates = `
+  - id: settings
+    version: "1.0.0"
+    type: config
+    source: templates/settings.json
+    destination: .claude/settings.json
+    strategy: full-replace
+`
+
+func withTwoTemplates(cfg string) string {
+	return strings.Replace(cfg, "    strategy: mustache\n", "    strategy: mustache"+twoTemplates, 1)
+}
+
+// TestOverrideKeys checks SYNCCFG-044/047/048 and the deprecated snake_case aliases of SYNCCFG-053.
+func TestOverrideKeys(t *testing.T) {
+	tests := []struct {
+		name       string
+		override   string
+		branch     string
+		include    []string
+		exclude    []string
+		deprecated []string
+	}{
+		{
+			name: "kebab-case",
+			override: `    - repo: myorg/api
+      default-branch: develop
+      exclude-templates: [settings]`,
+			branch: "develop", exclude: []string{"settings"},
+		},
+		{
+			name: "kebab-case include",
+			override: `    - repo: myorg/api
+      include-templates: [claude-md]`,
+			include: []string{"claude-md"},
+		},
+		{
+			name: "snake_case aliases",
+			override: `    - repo: myorg/api
+      default_branch: develop
+      include_templates: [claude-md]`,
+			branch: "develop", include: []string{"claude-md"},
+			deprecated: []string{"default_branch", "include_templates"},
+		},
+		{
+			name: "snake_case exclude alias",
+			override: `    - repo: myorg/api
+      exclude_templates: [settings]`,
+			exclude: []string{"settings"}, deprecated: []string{"exclude_templates"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(writeConfig(t, withTwoTemplates(overrideConfig(tt.override))))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			o := cfg.Targets.Overrides[0]
+			if o.DefaultBranch != tt.branch {
+				t.Errorf("default branch: want %q, got %q", tt.branch, o.DefaultBranch)
+			}
+			if fmt.Sprint(o.IncludeTemplates) != fmt.Sprint(tt.include) {
+				t.Errorf("include-templates: want %v, got %v", tt.include, o.IncludeTemplates)
+			}
+			if fmt.Sprint(o.ExcludeTemplates) != fmt.Sprint(tt.exclude) {
+				t.Errorf("exclude-templates: want %v, got %v", tt.exclude, o.ExcludeTemplates)
+			}
+			if fmt.Sprint(o.DeprecatedKeys) != fmt.Sprint(tt.deprecated) {
+				t.Errorf("deprecated keys: want %v, got %v", tt.deprecated, o.DeprecatedKeys)
+			}
+		})
+	}
+}
+
+// TestOverrideRejected checks the overrides Load rejects: both template lists (SYNCCFG-049), an unknown template ID
+// (SYNCCFG-054), and a key set under both its kebab-case and snake_case spelling (SYNCCFG-053).
+func TestOverrideRejected(t *testing.T) {
+	tests := []struct {
+		name     string
+		override string
+		want     string
+	}{
+		{
+			name: "include and exclude",
+			override: `    - repo: myorg/api
+      include-templates: [claude-md]
+      exclude-templates: [settings]`,
+			want: "sets both include-templates and exclude-templates",
+		},
+		{
+			name: "include and exclude through aliases",
+			override: `    - repo: myorg/api
+      include_templates: [claude-md]
+      exclude-templates: [settings]`,
+			want: "sets both include-templates and exclude-templates",
+		},
+		{
+			name: "unknown include ID",
+			override: `    - repo: myorg/api
+      include-templates: [claude-mdd]`,
+			want: `include-templates names template "claude-mdd"`,
+		},
+		{
+			name: "unknown exclude ID",
+			override: `    - repo: myorg/api
+      exclude_templates: [nope]`,
+			want: `exclude-templates names template "nope"`,
+		},
+		{
+			name: "both spellings",
+			override: `    - repo: myorg/api
+      default-branch: develop
+      default_branch: main`,
+			want: "sets both default-branch and its deprecated alias default_branch",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeConfig(t, withTwoTemplates(overrideConfig(tt.override))))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want an error containing %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+// TestDeprecatedOverrideKeyWarns checks that Load logs a warning for each snake_case alias it accepts (SYNCCFG-053).
+func TestDeprecatedOverrideKeyWarns(t *testing.T) {
+	var buf bytes.Buffer
+	sslog.InitTo(&buf, slog.LevelInfo, sslog.FormatText)
+	defer sslog.InitTo(os.Stderr, slog.LevelInfo, sslog.FormatText)
+
+	if _, err := Load(writeConfig(t, overrideConfig(`    - repo: myorg/api
+      default_branch: develop`))); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "deprecated config key") || !strings.Contains(out, "key=targets.overrides.default_branch") ||
+		!strings.Contains(out, "use=default-branch") {
+		t.Errorf("expected a deprecation warning for default_branch, got:\n%s", out)
 	}
 }

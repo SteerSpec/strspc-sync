@@ -56,13 +56,20 @@ An override can set:
 
 | Key | Description |
 | --- | --- |
-| `default_branch` | Base branch of the repository's sync pull requests, instead of its default branch. |
-| `variables` | Variables for this repository; they replace global `variables` of the same name. |
-| `include_templates` | Template IDs: only these are synced to the repository; `exclude_templates` is then ignored. |
-| `exclude_templates` | Template IDs not synced to the repository. |
+| `default-branch` | Base branch of the repository's sync pull requests, instead of its default branch. |
+| `variables` | Variables for this repository; they replace global and template `variables` of the same name. |
+| `include-templates` | Template IDs: only these are synced to the repository. |
+| `exclude-templates` | Template IDs not synced to the repository. |
 
-Variables are merged in this order, later winning: global `variables`, the override's `variables`,
-the template's own `variables`, then the built-ins `repo_name`, `repo_owner` and `repo_full_name`.
+Variables are merged in this order, later winning: global `variables`, the template's own `variables`,
+the override's `variables`, then the built-ins `repo_name`, `repo_owner` and `repo_full_name`.
+
+The configuration is rejected when an override sets both `include-templates` and `exclude-templates`,
+or names a template ID that `templates` does not define. An override whose `repo` matches no repository
+that `targets` resolves to is logged as a warning.
+
+The snake_case keys `default_branch`, `include_templates` and `exclude_templates` of earlier releases
+are still accepted, with a deprecation warning; setting a key under both spellings is an error.
 
 Sync commits files through the GraphQL `createCommitOnBranch` mutation, which GitHub signs for
 every token type, so its commits pass rulesets that require verified signatures with a PAT as
