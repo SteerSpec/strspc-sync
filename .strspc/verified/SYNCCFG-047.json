@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-047",
+  "revision": 0,
+  "body_hash": "blake3:8482fbd417cf13f9d7792a6c92e839177f6dad06182cc9ae4998fb58dd398306",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.87.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The override's include-templates list is defined and, when non-empty, restricts syncing to only the listed templates for that repository.",
+  "evidence": [
+    {
+      "file": "internal/registry/registry.go",
+      "line": 163,
+      "excerpt": "rt.IncludeTemplates = override.IncludeTemplates",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 1067,
+      "excerpt": "if len(target.IncludeTemplates) > 0 {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 1068,
+      "excerpt": "for _, id := range target.IncludeTemplates {",
+      "line_confirmed": true
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-039",
+  "revision": 0,
+  "body_hash": "blake3:f832b22998ced3ba459c60f18f0279dd59f10001c7d97862a9736516cb2ed6c0",
+  "promoted_at": "2026-12-12T14:53:53Z",
+  "entity_version": "0.79.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.9,
+  "explanation": "Validation rejects an empty targets.include, and the registry parses each include entry as an owner/glob pattern, so the requirement is enforced.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 437,
+      "excerpt": "if len(cfg.Targets.Include) == 0 {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/registry/registry.go",
+      "line": 67,
+      "excerpt": "for _, pattern := range targets.Include {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/registry/registry.go",
+      "line": 68,
+      "excerpt": "org, globPat, err := parsePattern(pattern)",
+      "line_confirmed": true
+    }
+  ]
+}

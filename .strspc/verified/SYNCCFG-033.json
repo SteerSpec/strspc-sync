@@ -1,0 +1,31 @@
+{
+  "rule_id": "SYNCCFG-033",
+  "revision": 0,
+  "body_hash": "blake3:5574ab04ebccd51f462a9bf3452519c57ece5fd10f66a0d9f35b07a0a178d65c",
+  "promoted_at": "2026-12-12T14:53:45Z",
+  "entity_version": "0.75.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "When central-repo is absent, the main binary falls back to the GITHUB_REPOSITORY environment variable, as the rule requires. The monitor takes its repository from deployment state, which is a separate path.",
+  "evidence": [
+    {
+      "file": "cmd/strspc/main.go",
+      "line": 453,
+      "excerpt": "repo := os.Getenv(GITHUB_REPOSITORY)",
+      "line_confirmed": false
+    },
+    {
+      "file": "internal/monitor/monitor.go",
+      "line": 144,
+      "excerpt": "owner, repo := parts[0], parts[1]",
+      "line_confirmed": true
+    }
+  ]
+}
