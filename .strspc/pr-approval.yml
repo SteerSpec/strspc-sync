@@ -9,4 +9,4 @@
 # Bump this SHA with the one in .github/workflows/pr-approval.yml.
 version: 1
 extends:
-  - github://SteerSpec/strspc-pr-approval@0b7962ef52e97209811704684730a121c36b7eae/presets/steerspec.yml # v1.4.1
+  - github://SteerSpec/strspc-pr-approval@70e0004b05e2e4a373d4a75fa6557e464b7f0c50/presets/steerspec.yml # v1.5.1
