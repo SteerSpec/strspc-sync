@@ -6,15 +6,15 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.97.0",
-    "timestamp": "2026-12-13T08:43:30Z",
-    "hash": "blake3:6cf41c081273c87c5bd0cd32749072cf5876d45f4ab183c93d2940b86a04032b"
+    "version": "0.98.3",
+    "timestamp": "2026-12-13T11:11:09Z",
+    "hash": "blake3:0093773e77fe640f36840314d79e39123c1553576434a23bfe2900b2f688d37b"
   },
   "rules": [
     {
       "id": "SYNCCFG-001",
       "revision": 0,
-      "state": "D",
+      "state": "P",
       "body": "IS the schema for the `steerspec-sync.yml` configuration file.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -22,9 +22,9 @@
     },
     {
       "id": "SYNCCFG-002",
-      "revision": 0,
+      "revision": 1,
       "state": "D",
-      "body": "MUST be expressed as a YAML file named `steerspec-sync.yml` at the repository root.",
+      "body": "strspc MUST read the configuration from `steerspec-sync.yml` at the repository root unless another path is given.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -113,7 +113,7 @@
     {
       "id": "SYNCCFG-012",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "The \"github-app\" method IS RECOMMENDED for production use due to better rate limits and audit trails.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -121,18 +121,18 @@
     },
     {
       "id": "SYNCCFG-013",
-      "revision": 1,
+      "revision": 2,
       "state": "D",
-      "body": "When using \"github-app\", the section MUST include `app-id` and `private-key` fields.",
+      "body": "When using \"github-app\", `app-id` and `private-key` MUST be given in the section or in the `STEERSPEC_APP_ID` and `STEERSPEC_PRIVATE_KEY` environment variables.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
     },
     {
       "id": "SYNCCFG-014",
-      "revision": 1,
+      "revision": 2,
       "state": "D",
-      "body": "When using \"pat\" or \"github-token\", the section MUST include a `token` field.",
+      "body": "When using \"pat\", the section MUST include a `token` field; when using \"github-token\" without one, the token MUST be read from the `GITHUB_TOKEN` environment variable.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
@@ -239,7 +239,7 @@
     {
       "id": "SYNCCFG-026",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "When using \"github-app\", the `app-id` and `private-key` fields MAY reference secrets.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-07",
@@ -248,7 +248,7 @@
     {
       "id": "SYNCCFG-027",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "When using \"pat\" or \"github-token\", the `token` field MAY reference secrets.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-07",
