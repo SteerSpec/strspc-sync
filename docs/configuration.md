@@ -21,6 +21,13 @@ every target repo. For `auth.method: github-app`, pass `app-id` and `private-key
 organization of the first `targets.include` pattern only. An installation token covers one
 organization, so with `github-app` keep the targets in that organization.
 
+For production, prefer `github-app`: installation tokens get higher rate limits than a PAT,
+and changes are attributed to the App in the audit log rather than to a person.
+
+Credentials never go in `steerspec-sync.yml` as `${{ secrets.X }}`: the file is not workflow
+YAML. Leave them out and let the action pass them as environment variables — `GITHUB_TOKEN`
+for `github-token`, `STEERSPEC_APP_ID` and `STEERSPEC_PRIVATE_KEY` for `github-app`.
+
 ## Central repository
 
 `central-repo` (`owner/repo`) names the repository that holds the templates and the deployment

@@ -7,6 +7,11 @@ on:
       - 'steerspec-sync.yml'
   workflow_dispatch:
 
+# One sync at a time: a second run would open or update the same PRs (SYNCACT-010).
+concurrency:
+  group: steerspec-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
