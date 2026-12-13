@@ -6,9 +6,9 @@
     "description": "A GitHub Action that detects conflicts and inconsistencies across target repositories."
   },
   "rule_set": {
-    "version": "0.28.0",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:42610f649b2ea869128d9ee9ab8a0433a58cbcce51425535d201e23bb7430ee4"
+    "version": "0.28.1",
+    "timestamp": "2026-12-13T11:14:53Z",
+    "hash": "blake3:573f0f4a131882a488ed58e230b40dd737270f80efe09ee15b6a5e4ffd09db20"
   },
   "rules": [
     {
@@ -42,7 +42,7 @@
       "id": "CNFLACT-004",
       "revision": 1,
       "state": "D",
-      "body": "MUST scan every target repository for its `CLAUDE.md`, the destinations of the configured templates, and the files `CLAUDE.md` references.",
+      "body": "MUST scan every target repository for its `CLAUDE.md`, the destinations of the configured templates, and the agent and skill files `CLAUDE.md` references.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
       "supersedes": null
