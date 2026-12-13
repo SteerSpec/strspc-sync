@@ -6,9 +6,9 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.92.0",
-    "timestamp": "2026-12-12T14:53:55Z",
-    "hash": "blake3:bec593f03c23b2def713f99470da2923eae347e8b01f2bd0351c6040c74245c3"
+    "version": "0.97.0",
+    "timestamp": "2026-12-13T08:43:30Z",
+    "hash": "blake3:6cf41c081273c87c5bd0cd32749072cf5876d45f4ab183c93d2940b86a04032b"
   },
   "rules": [
     {
@@ -320,7 +320,7 @@
     {
       "id": "SYNCCFG-035",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "When using \"github-app\" without an `installation-id`, strspc MUST look up the App installation of the organization named by the first `targets.include` pattern.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -329,7 +329,7 @@
     {
       "id": "SYNCCFG-036",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "Each entry of `templates` MUST define `id`, `version`, `type`, `destination` and `strategy`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -446,7 +446,7 @@
     {
       "id": "SYNCCFG-049",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "The configuration MUST be rejected when an override defines both `include-templates` and `exclude-templates`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -482,7 +482,7 @@
     {
       "id": "SYNCCFG-053",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "strspc MUST accept `default_branch`, `include_templates` and `exclude_templates` in an override as deprecated aliases of `default-branch`, `include-templates` and `exclude-templates`.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
@@ -500,7 +500,7 @@
     {
       "id": "SYNCCFG-055",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "strspc MUST log a warning when the `repo` of an override matches no repository that the `targets` section resolves to.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-11",
