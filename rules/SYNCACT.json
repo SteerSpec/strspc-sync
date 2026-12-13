@@ -6,9 +6,9 @@
     "description": "A GitHub Action that synchronizes templates from the central repository to target repositories."
   },
   "rule_set": {
-    "version": "0.42.0",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:676f20833badf77ca65d3753212171a81e18a8c4ae07f198a20eab6effc7727b"
+    "version": "0.43.0",
+    "timestamp": "2026-12-13T15:24:20Z",
+    "hash": "blake3:16437b8a62543606bd7d0212e4b906cf9d87e302fa5cf1fdf3189b8e348770b4"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "SYNCACT-002",
       "revision": 1,
-      "state": "D",
+      "state": "P",
       "body": "The reference sync workflow MUST run on push to the central repository when template or configuration files change.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
