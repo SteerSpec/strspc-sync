@@ -379,6 +379,8 @@ func Validate(cfg *SyncConfig) error {
 		return fmt.Errorf("at least one template is required")
 	}
 
+	// SYNCCFG-036: every template defines id, version, type, destination and strategy; a missing type or strategy
+	// fails the validTemplateTypes / validStrategies checks below.
 	seen := make(map[string]bool)
 	for i, tmpl := range cfg.Templates {
 		if tmpl.ID == "" {
