@@ -827,3 +827,28 @@ func TestDeprecatedOverrideKeyWarns(t *testing.T) {
 		t.Errorf("expected a deprecation warning for default_branch, got:\n%s", out)
 	}
 }
+
+// TestSYNCCFG036_TemplateRequiredFields checks that a template missing any of id, version, type, destination or
+// strategy is rejected at load.
+func TestSYNCCFG036_TemplateRequiredFields(t *testing.T) {
+	for field, line := range map[string]string{
+		"id":          "  - id: claude-md\n",
+		"version":     "    version: \"1.0.0\"\n",
+		"type":        "    type: claude-md\n",
+		"destination": "    destination: CLAUDE.md\n",
+		"strategy":    "    strategy: mustache\n",
+	} {
+		t.Run(field, func(t *testing.T) {
+			if !strings.Contains(validConfig, line) {
+				t.Fatalf("fixture has no line %q", line)
+			}
+			repl := ""
+			if field == "id" {
+				repl = "  -\n" // keep the list item the id line opened
+			}
+			if _, err := Load(writeConfig(t, strings.Replace(validConfig, line, repl, 1))); err == nil {
+				t.Errorf("a template without %s must be rejected", field)
+			}
+		})
+	}
+}

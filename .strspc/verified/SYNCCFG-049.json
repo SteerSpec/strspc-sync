@@ -1,0 +1,31 @@
+{
+  "rule_id": "SYNCCFG-049",
+  "revision": 0,
+  "body_hash": "blake3:e588c67bdfd651279712b0221bab2efefd652ea1af2f639397cf3ef1c8327830",
+  "promoted_at": "2026-12-13T08:43:29Z",
+  "entity_version": "0.94.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "3efa8513fb1fad209c8c017bac413cbcc71ce7f9018c3c2edad77454c3d9559c",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "checkOverrides rejects an override that sets both include-templates and exclude-templates, and a test covers the rejection through the alias spelling as well.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 463,
+      "excerpt": "if o.IncludeTemplates != nil && o.ExcludeTemplates != nil {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config_test.go",
+      "line": 775,
+      "excerpt": "want: \"sets both include-templates and exclude-templates\",",
+      "line_confirmed": true
+    }
+  ]
+}

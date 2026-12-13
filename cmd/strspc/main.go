@@ -206,6 +206,7 @@ func newGHClient(cfg *config.SyncConfig) (*gh.Client, error) {
 }
 
 // orgFromTargets extracts the org name from the first include pattern (e.g. "acme-corp/*" → "acme-corp").
+// Without an installation-id, the App installation is looked up on this organization (SYNCCFG-035).
 func orgFromTargets(cfg *config.SyncConfig) string {
 	for _, pattern := range cfg.Targets.Include {
 		if i := strings.Index(pattern, "/"); i > 0 {

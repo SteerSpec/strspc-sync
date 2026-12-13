@@ -1,0 +1,49 @@
+{
+  "rule_id": "SYNCCFG-036",
+  "revision": 0,
+  "body_hash": "blake3:62ab4ed1f0193021c8cf7d22ffb997a15f47f061782de23bc04f1beeadcc881d",
+  "promoted_at": "2026-12-13T08:43:29Z",
+  "entity_version": "0.93.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "3efa8513fb1fad209c8c017bac413cbcc71ce7f9018c3c2edad77454c3d9559c",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The config loader rejects any template missing id, version, destination, type or strategy, and a test covers those rejections. The required fields are enforced.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 387,
+      "excerpt": "return fmt.Errorf(\"templates[%d].id is required\", i)",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 398,
+      "excerpt": "return fmt.Errorf(\"templates[%d].version is required\", i)",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 422,
+      "excerpt": "return fmt.Errorf(\"templates[%d].destination is required\", i)",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 428,
+      "excerpt": "if !validTemplateTypes[tmpl.Type] {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 431,
+      "excerpt": "if !validStrategies[tmpl.Strategy] {",
+      "line_confirmed": true
+    }
+  ]
+}

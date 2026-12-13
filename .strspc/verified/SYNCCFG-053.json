@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-053",
+  "revision": 0,
+  "body_hash": "blake3:c51675fffec2fe45c1148131a637cc3946a7f56afec7db682c064921e8624083",
+  "promoted_at": "2026-12-13T08:43:30Z",
+  "entity_version": "0.95.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "3efa8513fb1fad209c8c017bac413cbcc71ce7f9018c3c2edad77454c3d9559c",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The override decoder maps the snake_case keys default_branch, include_templates and exclude_templates onto their kebab-case equivalents, and a test checks the aliases and their deprecation warning.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 69,
+      "excerpt": "var overrideAliases = []struct{ alias, key string }{",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 75,
+      "excerpt": "// UnmarshalYAML reads an override in its kebab-case keys and accepts the snake_case keys of earlier releases as",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config_test.go",
+      "line": 815,
+      "excerpt": "func TestDeprecatedOverrideKeyWarns(t *testing.T) {",
+      "line_confirmed": true
+    }
+  ]
+}
