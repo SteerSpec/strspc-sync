@@ -175,6 +175,8 @@ func loadConfig(path string) (*config.SyncConfig, error) {
 	return cfg, nil
 }
 
+// newGHClient fills credentials the config leaves out from the environment: GITHUB_TOKEN for github-token
+// (SYNCCFG-014), STEERSPEC_APP_ID and STEERSPEC_PRIVATE_KEY for github-app (SYNCCFG-013).
 func newGHClient(cfg *config.SyncConfig) (*gh.Client, error) {
 	if cfg.Auth.Method == "github-token" && cfg.Auth.Token == "" {
 		cfg.Auth.Token = os.Getenv("GITHUB_TOKEN")
@@ -269,6 +271,7 @@ func runSync(args []string, out, errOut io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), common.timeout)
 	defer cancel()
 
+	// One invocation of sync is one SyncOperation: a single execution of the synchronization process (SYNCOP-001).
 	syncer := sync.New(cfg, client, centralOwner, centralRepo)
 	result, err := syncer.Run(ctx, sync.Options{
 		ConfigPath:     common.configPath,

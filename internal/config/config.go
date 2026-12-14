@@ -12,6 +12,8 @@ import (
 	sslog "github.com/SteerSpec/strspc-sync/internal/log"
 )
 
+// SyncConfig is the schema of steerspec-sync.yml, the SyncManifest (SYNCCFG-001); Validate rejects a file that
+// does not conform to it.
 type SyncConfig struct {
 	Version     string            `yaml:"version"`
 	CentralRepo string            `yaml:"central-repo,omitempty"`
@@ -32,6 +34,8 @@ type AuthConfig struct {
 	Token          string `yaml:"token,omitempty"`
 }
 
+// TemplateConfig is one Template: a source rendered into the managed file at Destination in each target
+// repository (TMPLT-001). Its Version is set by the template author and never inferred (SYNCVRS-005).
 type TemplateConfig struct {
 	ID      string `yaml:"id"`
 	Version string `yaml:"version"`
@@ -46,6 +50,8 @@ type TemplateConfig struct {
 	Variables   map[string]string `yaml:"variables,omitempty"`
 }
 
+// TargetsConfig is the ComponentRegistry: the target repositories are defined in the targets section of the
+// SyncManifest (CMPREG-002).
 type TargetsConfig struct {
 	Include   []string         `yaml:"include"`
 	Exclude   []string         `yaml:"exclude,omitempty"`
@@ -348,11 +354,14 @@ func Validate(cfg *SyncConfig) error {
 	switch cfg.Auth.Method {
 	case "github-app":
 		// app-id and private-key may arrive via env vars; validated post-resolution in newGHClient()
+		// and rejected when missing by github.NewClient (SYNCCFG-013).
 	case "pat":
+		// SYNCCFG-014: a pat section must hold the token itself.
 		if cfg.Auth.Token == "" {
 			return fmt.Errorf("auth.token is required for pat method")
 		}
 	case "github-token":
+		// SYNCCFG-014: without a token field, newGHClient reads GITHUB_TOKEN.
 		// Token can be empty in config; resolved from GITHUB_TOKEN env var at runtime
 	}
 

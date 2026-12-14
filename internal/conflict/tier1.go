@@ -9,7 +9,7 @@ import (
 	"github.com/SteerSpec/strspc-sync/internal/state"
 )
 
-// crossRefPattern finds references to agent and skill files in CLAUDE.md. The path must start a word (beginning of
+// crossRefPattern finds references to agent and skill files in CLAUDE.md. Tier 1 checks that each one exists (CNFLACT-004). The path must start a word (beginning of
 // line, whitespace, or an opening bracket, quote or backtick), so "docs/skills/x.md" or a URL is not read as
 // "skills/x.md". The capture keeps an optional "./" or ".claude/" prefix so the path is resolved as written.
 var crossRefPattern = regexp.MustCompile("(?m)(?:^|[\\s(\\[<\"'`])((?:\\./)?(?:\\.claude/)?(?:agents|skills)/[^\\s)\\]>\"'`]+\\.md)")

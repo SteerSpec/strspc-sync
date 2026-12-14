@@ -594,7 +594,7 @@ func (s *Syncer) syncRendered(ctx context.Context, target registry.ResolvedTarge
 // upsertPR updates the open SyncPullRequest on branch, or opens one against base (SYNCPR-005, SYNCPR-009), and labels
 // it (SYNCPR-004). status is "created", "updated" or "error". pr is nil when there is no PR to record: the lookup or
 // the update failed, or the PR could not be created. A PR that exists but could not be labeled is returned with
-// status "error".
+// status "error". Opening or updating it is how sync brings an out-of-date repository up to date (SYNCOP-006).
 func (s *Syncer) upsertPR(ctx context.Context, owner, repo, branch, base, title, body string,
 ) (pr *gh.PullRequest, status, errMsg string) {
 	// Find existing PR by its exact head branch. The label is not part of the
