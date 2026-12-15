@@ -12,8 +12,8 @@ import (
 	sslog "github.com/SteerSpec/strspc-sync/internal/log"
 )
 
-// SyncConfig is the schema of steerspec-sync.yml, the SyncManifest (SYNCCFG-001); Validate rejects a file that
-// does not conform to it.
+// SyncConfig is the schema of steerspec-sync.yml, the SyncManifest (SYNCCFG-001). Validate checks the required
+// fields and their values; unknown keys are ignored when decoding, not rejected.
 type SyncConfig struct {
 	Version     string            `yaml:"version"`
 	CentralRepo string            `yaml:"central-repo,omitempty"`
