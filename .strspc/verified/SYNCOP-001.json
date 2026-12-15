@@ -2,7 +2,7 @@
   "rule_id": "SYNCOP-001",
   "revision": 0,
   "body_hash": "blake3:f66efef28833b05327ade4333abbdb81311dd717fc7df2c14584b69d0e19848b",
-  "promoted_at": "2026-12-15T09:35:52Z",
+  "promoted_at": "2026-12-15T09:41:59Z",
   "entity_version": "0.20.0",
   "skipped": true
 }

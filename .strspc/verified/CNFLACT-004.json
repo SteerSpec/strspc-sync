@@ -1,8 +1,0 @@
-{
-  "rule_id": "CNFLACT-004",
-  "revision": 1,
-  "body_hash": "blake3:46419ae5651cf8e10eb55804aa1ddaae7f628d9efee53cea5df712ceeff511bb",
-  "promoted_at": "2026-12-15T09:35:52Z",
-  "entity_version": "0.33.0",
-  "skipped": true
-}

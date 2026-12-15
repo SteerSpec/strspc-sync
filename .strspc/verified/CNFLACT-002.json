@@ -2,7 +2,7 @@
   "rule_id": "CNFLACT-002",
   "revision": 0,
   "body_hash": "blake3:6a210702b33fdf223a01de36f9f19109a7345100d9e70aef6a7d629c15d64f00",
-  "promoted_at": "2026-12-15T09:35:52Z",
+  "promoted_at": "2026-12-15T09:41:59Z",
   "entity_version": "0.31.0",
   "skipped": true
 }

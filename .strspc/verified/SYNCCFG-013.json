@@ -2,7 +2,7 @@
   "rule_id": "SYNCCFG-013",
   "revision": 2,
   "body_hash": "blake3:0955f0216ed9a69d95854351be93f3e4f1b33421723c89cfd0e339717baddf93",
-  "promoted_at": "2026-12-15T09:35:52Z",
+  "promoted_at": "2026-12-15T09:41:59Z",
   "entity_version": "0.103.0",
   "skipped": true
 }

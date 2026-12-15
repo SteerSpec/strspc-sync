@@ -6,9 +6,9 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.105.0",
-    "timestamp": "2026-12-15T09:35:52Z",
-    "hash": "blake3:c3a09891ed144e83f4c9a5ad98c07fbf991f481e91dfd01d5e75e48e164c565a"
+    "version": "0.104.0",
+    "timestamp": "2026-12-15T09:41:59Z",
+    "hash": "blake3:c3763fa3cdaad9d188ba213c2d1a53d4919f8ec8d951b1dbbc2cd20a6a019304"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "SYNCCFG-002",
       "revision": 1,
-      "state": "I",
+      "state": "P",
       "body": "strspc MUST read the configuration from `steerspec-sync.yml` at the repository root unless another path is given.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

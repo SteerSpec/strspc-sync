@@ -2,7 +2,7 @@
   "rule_id": "CNFLACT-001",
   "revision": 0,
   "body_hash": "blake3:22a76fe1c862e8803c1d5c646ecaf88b1ae90d875f6782793f7de886d03c2924",
-  "promoted_at": "2026-12-15T09:35:51Z",
+  "promoted_at": "2026-12-15T09:41:59Z",
   "entity_version": "0.30.0",
   "scope": "all tracked files",
   "files": 152,
