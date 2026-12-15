@@ -1,0 +1,30 @@
+{
+  "rule_id": "CNFLACT-001",
+  "revision": 0,
+  "body_hash": "blake3:22a76fe1c862e8803c1d5c646ecaf88b1ae90d875f6782793f7de886d03c2924",
+  "promoted_at": "2026-12-15T09:35:51Z",
+  "entity_version": "0.30.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "29528f0e4bd5f523d22b8a28e3a501aa10847abd23c0718eb1606436e1296c64",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The rule requires that the conflict-detection subject be a GitHub Action; the codebase ships a composite action (conflict/action.yml) whose step runs strspc conflict, which detects conflicts across target repositories.",
+  "evidence": [
+    {
+      "file": "action.yml",
+      "line": 2,
+      "line_confirmed": false
+    },
+    {
+      "file": "conflict/action.yml",
+      "line": 103,
+      "excerpt": "conflict:",
+      "line_confirmed": false
+    }
+  ]
+}

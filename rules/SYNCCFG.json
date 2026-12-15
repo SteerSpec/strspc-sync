@@ -6,15 +6,15 @@
     "description": "The schema for the steerspec-sync.yml configuration file."
   },
   "rule_set": {
-    "version": "0.101.0",
-    "timestamp": "2026-12-13T15:24:20Z",
-    "hash": "blake3:7c3b6a3ac02d2931a1488b88f4f1ebe1e8e574dca9c520d888a02cad16c61b3e"
+    "version": "0.105.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:c3a09891ed144e83f4c9a5ad98c07fbf991f481e91dfd01d5e75e48e164c565a"
   },
   "rules": [
     {
       "id": "SYNCCFG-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS the schema for the `steerspec-sync.yml` configuration file.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -23,7 +23,7 @@
     {
       "id": "SYNCCFG-002",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "strspc MUST read the configuration from `steerspec-sync.yml` at the repository root unless another path is given.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -122,7 +122,7 @@
     {
       "id": "SYNCCFG-013",
       "revision": 2,
-      "state": "P",
+      "state": "I",
       "body": "When using \"github-app\", `app-id` and `private-key` MUST be given in the section or in the `STEERSPEC_APP_ID` and `STEERSPEC_PRIVATE_KEY` environment variables.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -131,7 +131,7 @@
     {
       "id": "SYNCCFG-014",
       "revision": 2,
-      "state": "P",
+      "state": "I",
       "body": "When using \"pat\", the section MUST include a `token` field; when using \"github-token\" without one, the token MUST be read from the `GITHUB_TOKEN` environment variable.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

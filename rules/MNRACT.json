@@ -6,15 +6,15 @@
     "description": "A GitHub Action that monitors target repositories for synchronization drift."
   },
   "rule_set": {
-    "version": "0.36.0",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:61d2ec922067cec10d491dda1aa9cb06dd5311cb0745fdfa59b7e9ae7c69bf47"
+    "version": "0.39.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:bdd8a7e590389de0431cd2f60f8a4f47d88c80f2fef00e1827d8c1606801af22"
   },
   "rules": [
     {
       "id": "MNRACT-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS a GitHub Action that monitors target repositories for synchronization drift.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -23,7 +23,7 @@
     {
       "id": "MNRACT-002",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "MUST support scheduled execution via cron.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "MNRACT-003",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "MUST support manual dispatch via `workflow_dispatch`.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

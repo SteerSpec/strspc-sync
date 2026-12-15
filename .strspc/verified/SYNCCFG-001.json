@@ -1,0 +1,8 @@
+{
+  "rule_id": "SYNCCFG-001",
+  "revision": 0,
+  "body_hash": "blake3:0c7e5893766620882c5092e28d60b9d471499fbba95e45533e66a4b172d62159",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.105.0",
+  "skipped": true
+}

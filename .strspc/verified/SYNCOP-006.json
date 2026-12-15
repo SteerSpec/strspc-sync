@@ -1,0 +1,8 @@
+{
+  "rule_id": "SYNCOP-006",
+  "revision": 1,
+  "body_hash": "blake3:918b859ac42ef26d04e5e480adaefb81dee61a98652d30200502bef25c0c702c",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.21.0",
+  "skipped": true
+}

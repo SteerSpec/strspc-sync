@@ -6,15 +6,15 @@
     "description": "A GitHub Action that synchronizes templates from the central repository to target repositories."
   },
   "rule_set": {
-    "version": "0.43.0",
-    "timestamp": "2026-12-13T15:24:20Z",
-    "hash": "blake3:16437b8a62543606bd7d0212e4b906cf9d87e302fa5cf1fdf3189b8e348770b4"
+    "version": "0.49.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:7689880302497610c683ec88b51bab9722e472d6625de5c6c263cb27c83877bd"
   },
   "rules": [
     {
       "id": "SYNCACT-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS a GitHub Action that synchronizes templates from the central repository to target repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -23,7 +23,7 @@
     {
       "id": "SYNCACT-002",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "The reference sync workflow MUST run on push to the central repository when template or configuration files change.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "SYNCACT-003",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "MUST support manual dispatch via `workflow_dispatch`.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -95,7 +95,7 @@
     {
       "id": "SYNCACT-010",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "SHOULD use concurrency groups to prevent parallel sync operations from conflicting.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -194,7 +194,7 @@
     {
       "id": "SYNCACT-021",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "A reference implementation IS RECOMMENDED in Go as a composite GitHub Action.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -203,7 +203,7 @@
     {
       "id": "SYNCACT-022",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "The reference implementation SHOULD be published as a reusable GitHub Action.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

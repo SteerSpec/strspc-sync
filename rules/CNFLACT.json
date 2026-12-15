@@ -6,15 +6,15 @@
     "description": "A GitHub Action that detects conflicts and inconsistencies across target repositories."
   },
   "rule_set": {
-    "version": "0.29.0",
-    "timestamp": "2026-12-13T15:24:20Z",
-    "hash": "blake3:041ade5ef9b766892eac0f9e7189838e30b30c57c1da94879e5964b2a3f1fa75"
+    "version": "0.33.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:a6727de7838e89318b517c5dddc4433130e8450b0ecbc98941fbcaba2a91b6e1"
   },
   "rules": [
     {
       "id": "CNFLACT-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS a GitHub Action that detects conflicts and inconsistencies across target repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -23,7 +23,7 @@
     {
       "id": "CNFLACT-002",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "MUST support scheduled execution via cron.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -32,7 +32,7 @@
     {
       "id": "CNFLACT-003",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "MUST support manual dispatch via `workflow_dispatch`.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -41,7 +41,7 @@
     {
       "id": "CNFLACT-004",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "MUST scan every target repository for its `CLAUDE.md`, the destinations of the configured templates, and the agent and skill files `CLAUDE.md` references.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

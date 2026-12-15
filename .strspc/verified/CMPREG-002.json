@@ -1,0 +1,8 @@
+{
+  "rule_id": "CMPREG-002",
+  "revision": 1,
+  "body_hash": "blake3:50d84e9dd86b928fbb55d1c0ce883c1327d41f25e252e4cb3d07fb273997d4fd",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.11.0",
+  "skipped": true
+}

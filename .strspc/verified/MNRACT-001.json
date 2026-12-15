@@ -1,0 +1,8 @@
+{
+  "rule_id": "MNRACT-001",
+  "revision": 0,
+  "body_hash": "blake3:bdcaaab9c0956bce178add85b828a0020dead47cf243778541b776f0c48e5f6b",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.39.0",
+  "skipped": true
+}

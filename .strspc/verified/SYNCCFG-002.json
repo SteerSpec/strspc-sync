@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-002",
+  "revision": 1,
+  "body_hash": "blake3:fd83e4ef0beddeb92101c47ec46316d5fc7e93585d7828d28b153e447b9c5da3",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.102.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "29528f0e4bd5f523d22b8a28e3a501aa10847abd23c0718eb1606436e1296c64",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "strspc defaults its config path to steerspec-sync.yml and loads it from the given path, so it reads the root file unless another path is supplied. The default is relative to the working directory, which is the repository root in the actions.",
+  "evidence": [
+    {
+      "file": "cmd/strspc/main.go",
+      "line": 111,
+      "excerpt": "configPath: \"steerspec-sync.yml\",",
+      "line_confirmed": true
+    },
+    {
+      "file": "cmd/strspc/main.go",
+      "line": 171,
+      "excerpt": "config.Load(path)",
+      "line_confirmed": true
+    },
+    {
+      "file": "sync/action.yml",
+      "line": 120,
+      "excerpt": "args=(sync --config \"$STRSPC_INPUT_CONFIG_PATH\")",
+      "line_confirmed": true
+    }
+  ]
+}
