@@ -6,15 +6,15 @@
     "description": "A single execution of the synchronization process."
   },
   "rule_set": {
-    "version": "0.19.0",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:fdd03a77cdeb2000593a4c4a541ad3784c4ecaa092b24f7bbb2df4721b78b07b"
+    "version": "0.20.0",
+    "timestamp": "2026-12-15T09:41:59Z",
+    "hash": "blake3:cfe1d9679c7dc6a0a771bb3dc83a075ad94520c5c9c1d6cf2e0c7e8944d888d9"
   },
   "rules": [
     {
       "id": "SYNCOP-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS a single execution of the synchronization process.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

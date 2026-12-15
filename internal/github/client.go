@@ -386,6 +386,7 @@ func NewClient(auth AuthConfig) (*Client, error) {
 		}
 		token = auth.Token
 	case "github-app":
+		// SYNCCFG-013: after the environment fallback, both values must be present.
 		if auth.AppID == "" || auth.PrivateKey == "" {
 			return nil, fmt.Errorf("app-id and private-key are required for github-app auth")
 		}

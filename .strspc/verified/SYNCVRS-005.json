@@ -1,0 +1,8 @@
+{
+  "rule_id": "SYNCVRS-005",
+  "revision": 1,
+  "body_hash": "blake3:39c97e2969fe4e8aed93b03c74586a60048b138cb7f9a0be637e197d44aa184d",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.6.0",
+  "skipped": true
+}

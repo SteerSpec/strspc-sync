@@ -1,0 +1,8 @@
+{
+  "rule_id": "TMPLT-001",
+  "revision": 0,
+  "body_hash": "blake3:e89c3e6e387f634a377b2fe8ddb09a9ccb3275731eee69bc3423d711593e4a6e",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.23.0",
+  "skipped": true
+}

@@ -1,0 +1,43 @@
+{
+  "rule_id": "CNFLRPT-001",
+  "revision": 0,
+  "body_hash": "blake3:d1a956fcbb117241c2f8f10d2c81b3a00c92d9bd090368eb37b5ac274a7b7b42",
+  "promoted_at": "2026-12-15T09:35:51Z",
+  "entity_version": "0.11.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "29528f0e4bd5f523d22b8a28e3a501aa10847abd23c0718eb1606436e1296c64",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "The scanner builds a ConflictReport, fills it with entries from each tier, and the conflict command emits it as the scan's result. The rule is satisfied.",
+  "evidence": [
+    {
+      "file": "internal/conflict/conflict.go",
+      "line": 242,
+      "excerpt": "report := &ConflictReport{",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/conflict/conflict.go",
+      "line": 282,
+      "excerpt": "report.Entries = append(report.Entries, entries...)",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/conflict/conflict.go",
+      "line": 285,
+      "excerpt": "report.ComputeSummary()",
+      "line_confirmed": true
+    },
+    {
+      "file": "cmd/strspc/main.go",
+      "line": 403,
+      "excerpt": "report, runErr := scanner.Run(ctx, deployState, targets, conflict.Options{",
+      "line_confirmed": true
+    }
+  ]
+}

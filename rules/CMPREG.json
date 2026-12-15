@@ -6,9 +6,9 @@
     "description": "The registry of target repositories for synchronization."
   },
   "rule_set": {
-    "version": "0.10.0",
-    "timestamp": "2026-12-13T15:24:20Z",
-    "hash": "blake3:a121a4f220799804d26994f329517f782b74aee608176bf34db7047186365e7d"
+    "version": "0.11.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:769a327c9a0e71a23314fd31a82b9c8984a9dd107422b7100aa34140756a8f6a"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "CMPREG-002",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "IS defined in the `targets` section of the SyncManifest.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

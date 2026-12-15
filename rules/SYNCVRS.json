@@ -6,9 +6,9 @@
     "description": "Versioning strategy for synchronized templates."
   },
   "rule_set": {
-    "version": "0.5.2",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:ebdec694a7e169c9a676cece828b1df7e2a6e5a0659add4b61e0fb7485930faa"
+    "version": "0.6.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:0bbcc961080f26761dad2e3a314143877395959bfb6dd4b49213408b2764f19d"
   },
   "rules": [
     {
@@ -50,7 +50,7 @@
     {
       "id": "SYNCVRS-005",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "Version bumps MUST be chosen by the template author, never inferred automatically.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

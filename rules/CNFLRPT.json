@@ -6,15 +6,15 @@
     "description": "The result of a conflict detection scan across target repositories."
   },
   "rule_set": {
-    "version": "0.10.0",
-    "timestamp": "2026-12-13T11:11:09Z",
-    "hash": "blake3:bac576f0fe672b55e77bcc29228a7258204b109106d978ebaaf1f76a1c78551e"
+    "version": "0.11.0",
+    "timestamp": "2026-12-15T09:35:51Z",
+    "hash": "blake3:c1e3bd42a0683d25df43085669928e210a6e7fcd3007cb1bad2ddee5719f0748"
   },
   "rules": [
     {
       "id": "CNFLRPT-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS the result of a conflict detection scan across target repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

@@ -6,15 +6,15 @@
     "description": "The record of what template versions are deployed to which repositories."
   },
   "rule_set": {
-    "version": "0.15.0",
-    "timestamp": "2026-12-13T15:24:20Z",
-    "hash": "blake3:3ce00f19b38a188b6550c1b7c2e260c51306dfed3133fae8bff19feebc50d6a4"
+    "version": "0.17.0",
+    "timestamp": "2026-12-15T09:35:45Z",
+    "hash": "blake3:42fe6d4d9d89f9394ac147d0ab430cefb5d8e02b7edb47bf6ccd9c71858770af"
   },
   "rules": [
     {
       "id": "DPLYST-001",
       "revision": 0,
-      "state": "P",
+      "state": "I",
       "body": "IS the record of what template versions are deployed to which repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -50,7 +50,7 @@
     {
       "id": "DPLYST-005",
       "revision": 1,
-      "state": "P",
+      "state": "I",
       "body": "HAS a BLAKE3 hash of its content, computed each time it is saved.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
