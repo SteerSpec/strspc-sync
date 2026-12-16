@@ -84,9 +84,15 @@ on:
   # the concurrency group. Delete this trigger only if all your gating checks
   # come from third-party apps rather than Actions.
   # 'strspc required' is the org's required workflow (ruleset strspc-gate): it
-  # is no file here, but it gates every PR and often finishes last.
+  # is not a file here, but it gates every PR and often finishes last.
   workflow_run:
-    workflows: ['CI', 'Action Test', 'PR title', 'E2E (testbed-multi-org)', 'Release snapshot', 'strspc required']
+    workflows:
+      - 'CI'
+      - 'Action Test'
+      - 'PR title'
+      - 'E2E (testbed-multi-org)'
+      - 'Release snapshot'
+      - 'strspc required'
     types: [completed]
   # THE SWEEP: the fallback for an event that never arrives. GitHub does not
   # always deliver the event that should re-evaluate a PR: CI's workflow_run can

@@ -44,9 +44,16 @@ on:
   # by its `name:`. Whichever finishes last is the run that sees every check
   # complete, so a workflow left out is a PR that is never re-evaluated.
   # 'strspc required' is the org's required workflow (ruleset strspc-gate): it
-  # is no file here, but it gates every PR and often finishes last.
+  # is not a file here, but it gates every PR and often finishes last.
   workflow_run:
-    workflows: ['CI', 'Action Test', 'PR title', 'E2E (testbed-multi-org)', 'Release snapshot', 'Release changelog', 'strspc required']
+    workflows:
+      - 'CI'
+      - 'Action Test'
+      - 'PR title'
+      - 'E2E (testbed-multi-org)'
+      - 'Release snapshot'
+      - 'Release changelog'
+      - 'strspc required'
     types: [completed]
   # THE SWEEP: the fallback for an event that never arrives. The run that
   # Copilot's review starts is held at 'action_required', and CI's workflow_run
