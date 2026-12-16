@@ -20,8 +20,8 @@ repository in a GitHub organization, by pull request.**
 
 </div>
 
-Pre-1.0; see [Releases](https://github.com/SteerSpec/strspc-sync/releases) for the current version and
-[Compatibility](docs/compatibility.md) for what semver will cover from 1.0.0.
+Stable from 1.0.0; see [Releases](https://github.com/SteerSpec/strspc-sync/releases) for the current version and
+[Compatibility](docs/compatibility.md) for what semver covers.
 Sync never force-pushes a git ref and never merges for you (the `--force` flag only bypasses the
 recorded deployment-state hash check; unchanged content never opens a pull request): every change
 lands as a reviewable pull request in the target repo. The behaviour is specified by the
