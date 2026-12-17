@@ -8,8 +8,12 @@ import (
 	"unicode"
 
 	"gopkg.in/yaml.v3"
+
+	sslog "github.com/SteerSpec/strspc-sync/internal/log"
 )
 
+// SyncConfig is the schema of steerspec-sync.yml, the SyncManifest (SYNCCFG-001). Validate checks the required
+// fields and their values; unknown keys are ignored when decoding, not rejected.
 type SyncConfig struct {
 	Version     string            `yaml:"version"`
 	CentralRepo string            `yaml:"central-repo,omitempty"`
@@ -30,6 +34,8 @@ type AuthConfig struct {
 	Token          string `yaml:"token,omitempty"`
 }
 
+// TemplateConfig is one Template: a source rendered into the managed file at Destination in each target
+// repository (TMPLT-001). Its Version is set by the template author and never inferred (SYNCVRS-005).
 type TemplateConfig struct {
 	ID      string `yaml:"id"`
 	Version string `yaml:"version"`
@@ -44,6 +50,8 @@ type TemplateConfig struct {
 	Variables   map[string]string `yaml:"variables,omitempty"`
 }
 
+// TargetsConfig is the ComponentRegistry: the target repositories are defined in the targets section of the
+// SyncManifest (CMPREG-002).
 type TargetsConfig struct {
 	Include   []string         `yaml:"include"`
 	Exclude   []string         `yaml:"exclude,omitempty"`
@@ -51,12 +59,63 @@ type TargetsConfig struct {
 	Overrides []TargetOverride `yaml:"overrides,omitempty"`
 }
 
+// TargetOverride holds the settings of one repository in targets.overrides (SYNCCFG-043..049).
 type TargetOverride struct {
 	Repo             string            `yaml:"repo"`
-	DefaultBranch    string            `yaml:"default_branch,omitempty"`
+	DefaultBranch    string            `yaml:"default-branch,omitempty"`
 	Variables        map[string]string `yaml:"variables,omitempty"`
-	ExcludeTemplates []string          `yaml:"exclude_templates,omitempty"`
-	IncludeTemplates []string          `yaml:"include_templates,omitempty"`
+	ExcludeTemplates []string          `yaml:"exclude-templates,omitempty"`
+	IncludeTemplates []string          `yaml:"include-templates,omitempty"`
+
+	// DeprecatedKeys lists the snake_case aliases this override was written with (SYNCCFG-053), so Load can warn.
+	DeprecatedKeys []string `yaml:"-"`
+}
+
+// overrideAliases maps each deprecated snake_case override key to the kebab-case key it stands for (SYNCCFG-053).
+var overrideAliases = []struct{ alias, key string }{
+	{"default_branch", "default-branch"},
+	{"exclude_templates", "exclude-templates"},
+	{"include_templates", "include-templates"},
+}
+
+// UnmarshalYAML reads an override in its kebab-case keys and accepts the snake_case keys of earlier releases as
+// deprecated aliases (SYNCCFG-053). An override that sets a key under both spellings is rejected as ambiguous.
+func (o *TargetOverride) UnmarshalYAML(node *yaml.Node) error {
+	type plain TargetOverride
+	var raw struct {
+		plain                 `yaml:",inline"`
+		AliasDefaultBranch    string   `yaml:"default_branch"`
+		AliasExcludeTemplates []string `yaml:"exclude_templates"`
+		AliasIncludeTemplates []string `yaml:"include_templates"`
+	}
+	if err := node.Decode(&raw); err != nil {
+		return err
+	}
+	*o = TargetOverride(raw.plain)
+
+	set := make(map[string]bool, len(node.Content)/2)
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		set[node.Content[i].Value] = true
+	}
+	for _, a := range overrideAliases {
+		if !set[a.alias] {
+			continue
+		}
+		if set[a.key] {
+			return fmt.Errorf("line %d: override sets both %s and its deprecated alias %s", node.Line, a.key, a.alias)
+		}
+		o.DeprecatedKeys = append(o.DeprecatedKeys, a.alias)
+	}
+	if set["default_branch"] {
+		o.DefaultBranch = raw.AliasDefaultBranch
+	}
+	if set["exclude_templates"] {
+		o.ExcludeTemplates = raw.AliasExcludeTemplates
+	}
+	if set["include_templates"] {
+		o.IncludeTemplates = raw.AliasIncludeTemplates
+	}
+	return nil
 }
 
 type SyncBehavior struct {
@@ -230,6 +289,7 @@ func Load(path string) (*SyncConfig, error) {
 	if err := Validate(&cfg); err != nil {
 		return nil, fmt.Errorf("validating config: %w", err)
 	}
+	warnDeprecatedKeys(&cfg)
 
 	return &cfg, nil
 }
@@ -294,11 +354,14 @@ func Validate(cfg *SyncConfig) error {
 	switch cfg.Auth.Method {
 	case "github-app":
 		// app-id and private-key may arrive via env vars; validated post-resolution in newGHClient()
+		// and rejected when missing by github.NewClient (SYNCCFG-013).
 	case "pat":
+		// SYNCCFG-014: a pat section must hold the token itself.
 		if cfg.Auth.Token == "" {
 			return fmt.Errorf("auth.token is required for pat method")
 		}
 	case "github-token":
+		// SYNCCFG-014: without a token field, newGHClient reads GITHUB_TOKEN.
 		// Token can be empty in config; resolved from GITHUB_TOKEN env var at runtime
 	}
 
@@ -325,6 +388,8 @@ func Validate(cfg *SyncConfig) error {
 		return fmt.Errorf("at least one template is required")
 	}
 
+	// SYNCCFG-036: every template defines id, version, type, destination and strategy; a missing type or strategy
+	// fails the validTemplateTypes / validStrategies checks below.
 	seen := make(map[string]bool)
 	for i, tmpl := range cfg.Templates {
 		if tmpl.ID == "" {
@@ -383,6 +448,9 @@ func Validate(cfg *SyncConfig) error {
 	if len(cfg.Targets.Include) == 0 {
 		return fmt.Errorf("targets.include must not be empty")
 	}
+	if err := checkOverrides(cfg.Targets.Overrides, seen); err != nil {
+		return err
+	}
 
 	for _, tier := range cfg.Conflicts.Tiers {
 		if !validConflictTiers[tier] {
@@ -394,4 +462,39 @@ func Validate(cfg *SyncConfig) error {
 	}
 
 	return nil
+}
+
+// checkOverrides rejects an override that sets both include-templates and exclude-templates (SYNCCFG-049), or that
+// names in either list a template ID the templates section does not define (SYNCCFG-054). templateIDs holds the IDs
+// the templates section defines.
+func checkOverrides(overrides []TargetOverride, templateIDs map[string]bool) error {
+	for i, o := range overrides {
+		if o.IncludeTemplates != nil && o.ExcludeTemplates != nil {
+			return fmt.Errorf("targets.overrides[%d] (%s) sets both include-templates and exclude-templates: "+
+				"set one of them", i, o.Repo)
+		}
+		for _, list := range []struct {
+			key string
+			ids []string
+		}{{"include-templates", o.IncludeTemplates}, {"exclude-templates", o.ExcludeTemplates}} {
+			for _, id := range list.ids {
+				if !templateIDs[id] {
+					return fmt.Errorf("targets.overrides[%d] (%s) %s names template %q, which is not "+
+						"defined in templates", i, o.Repo, list.key, id)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// warnDeprecatedKeys logs one warning per deprecated snake_case key an override uses (SYNCCFG-053).
+func warnDeprecatedKeys(cfg *SyncConfig) {
+	for _, o := range cfg.Targets.Overrides {
+		for _, alias := range o.DeprecatedKeys {
+			sslog.L().Warn("deprecated config key: use its kebab-case form",
+				"operation", "config", "repo", o.Repo, "key", "targets.overrides."+alias,
+				"use", strings.ReplaceAll(alias, "_", "-"))
+		}
+	}
 }

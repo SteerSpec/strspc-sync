@@ -1,0 +1,43 @@
+{
+  "rule_id": "SYNCCFG-054",
+  "revision": 0,
+  "body_hash": "blake3:32d311f94d0ddc4b2f2d99d263956f71d1c9a06690c2dbd133f1fd3774b2d868",
+  "promoted_at": "2026-12-12T14:53:55Z",
+  "entity_version": "0.92.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "Validate calls checkOverrides, which rejects an override naming a template ID that the templates section does not define, and a test covers this rejection.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 459,
+      "excerpt": "func checkOverrides(overrides []TargetOverride, templateIDs map[string]bool) error {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 471,
+      "excerpt": "return fmt.Errorf(\"targets.overrides[%d] (%s) %s names template %q, which is not \"+",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 440,
+      "excerpt": "if err := checkOverrides(cfg.Targets.Overrides, seen); err != nil {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config_test.go",
+      "line": 764,
+      "excerpt": "func TestOverrideRejected(t *testing.T) {",
+      "line_confirmed": true
+    }
+  ]
+}

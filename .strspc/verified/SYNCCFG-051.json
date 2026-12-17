@@ -1,0 +1,43 @@
+{
+  "rule_id": "SYNCCFG-051",
+  "revision": 0,
+  "body_hash": "blake3:1dd134bab49a27e20405e2a477d00021cd4df81265db8d15eb9c815689b5dd80",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.90.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.9,
+  "explanation": "The sync section defines pr-title-prefix with the documented default, and both single and bundled SyncPullRequest titles begin with it.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 127,
+      "excerpt": "PRTitlePrefix string `yaml:\"pr-title-prefix,omitempty\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 144,
+      "excerpt": "DefaultPRTitlePrefix = \"chore(steerspec-sync)\"",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 844,
+      "excerpt": "func (s *Syncer) prTitlePrefix() string {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/bundle.go",
+      "line": 327,
+      "excerpt": "return fmt.Sprintf(\"%s: update %d templates\", s.prTitlePrefix(), len(members))",
+      "line_confirmed": true
+    }
+  ]
+}

@@ -6,15 +6,15 @@
     "description": "A managed file synchronized to target repositories."
   },
   "rule_set": {
-    "version": "0.21.0",
-    "timestamp": "2026-11-26T08:59:06Z",
-    "hash": "blake3:2ad84799fdd87bea3536d0d5729f770a19834445f773e4737fe4f2acd9d2c6b1"
+    "version": "0.23.0",
+    "timestamp": "2026-12-15T09:35:52Z",
+    "hash": "blake3:5737d6ab853e98337d6931dcf775b029c3f30470d32b36dedfcb225a1a9996a9"
   },
   "rules": [
     {
       "id": "TMPLT-001",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "IS a managed file synchronized to target repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",

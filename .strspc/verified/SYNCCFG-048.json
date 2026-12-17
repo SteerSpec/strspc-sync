@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-048",
+  "revision": 0,
+  "body_hash": "blake3:426a43460dc873e09fd78417f598e9c1598239f68c6e9edeaf0157ce388bd219",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.88.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The override's exclude-templates list is defined, applied to the target, and checked at sync time so that excluded template IDs are skipped for that repository.",
+  "evidence": [
+    {
+      "file": "internal/registry/registry.go",
+      "line": 162,
+      "excerpt": "rt.ExcludeTemplates = override.ExcludeTemplates",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 1075,
+      "excerpt": "for _, id := range target.ExcludeTemplates {",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/sync/sync.go",
+      "line": 1076,
+      "excerpt": "if id == templateID {",
+      "line_confirmed": true
+    }
+  ]
+}

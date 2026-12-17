@@ -88,10 +88,10 @@ targets:
     - claude-managed
   overrides:
     - repo: acme-corp/api-server
-      default_branch: develop
+      default-branch: develop
       variables:
         project_type: "api"
-      exclude_templates:
+      exclude-templates:
         - claude-settings
     - repo: acme-corp/frontend
       variables:

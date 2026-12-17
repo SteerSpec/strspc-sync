@@ -213,7 +213,7 @@ func (s *Scanner) Targets(ctx context.Context, deployState *state.DeploymentStat
 		return nil, fmt.Errorf("--target-filter: %w", err)
 	}
 	resolved, err := registry.New(&registry.GitHubLister{Repos: s.ghClient.Repos}).
-		Resolve(ctx, s.cfg.Targets, s.cfg.Variables)
+		Resolve(ctx, s.cfg.Targets)
 	if err != nil {
 		return nil, fmt.Errorf("resolving targets: %w", err)
 	}

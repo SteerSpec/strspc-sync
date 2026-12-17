@@ -141,7 +141,7 @@ visibility source), `PRIVATE-SOURCE` (`strspc-e2e-src` visibility source).
   nothing; a same-version edit adds one commit to that PR; a version bump opens a new bundle carrying
   all three templates and closes the old one.
 - Target selection (#156), from the config alone: include glob plus explicit include, topic,
-  exclude glob, and overrides (an override variable, `exclude_templates`, `include_templates`)
+  exclude glob, and overrides (an override variable, `exclude-templates`, `include-templates`)
   yield exactly the expected (repo, template) pairs.
 
 ### Recorded automated runs

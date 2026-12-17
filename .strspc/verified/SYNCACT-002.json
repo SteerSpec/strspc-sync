@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCACT-002",
+  "revision": 1,
+  "body_hash": "blake3:3bf0aac3b7516753faf2a3726a66f523be9f19401b68e4fa19473bb8ea9347a3",
+  "promoted_at": "2026-12-15T09:35:51Z",
+  "entity_version": "0.45.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "29528f0e4bd5f523d22b8a28e3a501aa10847abd23c0718eb1606436e1296c64",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "The reference sync workflow triggers on push to main for template and configuration paths. The README example also uses this trigger, so the workflow matches the rule.",
+  "evidence": [
+    {
+      "file": "docs/quickstart/workflows/steerspec-sync.yml",
+      "line": 2,
+      "excerpt": "  push:",
+      "line_confirmed": false
+    },
+    {
+      "file": "README.md",
+      "line": 80,
+      "excerpt": "    branches: [main]",
+      "line_confirmed": true
+    },
+    {
+      "file": "tests/e2e/sync_helpers_test.go",
+      "line": 21,
+      "excerpt": "basicTemplatePath = \"templates/basic.mustache\"",
+      "line_confirmed": true
+    }
+  ]
+}

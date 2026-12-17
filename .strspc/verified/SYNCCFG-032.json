@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-032",
+  "revision": 0,
+  "body_hash": "blake3:519c623befc5cbdaa14afb977e162cb36ce4e0927da3d675465b9b3bee4e92fb",
+  "promoted_at": "2026-12-12T14:53:39Z",
+  "entity_version": "0.74.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "The rule only permits an optional central-repo field naming the central repository as owner/repo. The configuration code defines that field as an owner/repo string and validates it against that format, so the code respects the rule.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 17,
+      "excerpt": "central-repo field defined in SyncConfig as owner/repo string",
+      "line_confirmed": false
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 373,
+      "excerpt": "central-repo validated against owner/repo format",
+      "line_confirmed": false
+    },
+    {
+      "file": "tests/e2e/fixtures/steerspec-sync.yml",
+      "line": 5,
+      "excerpt": "central-repo: testbed-multi-org/strspc-e2e-central",
+      "line_confirmed": true
+    }
+  ]
+}

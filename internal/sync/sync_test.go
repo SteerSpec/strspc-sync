@@ -2217,3 +2217,41 @@ func TestIsSyncBranchForTemplate(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderVariablePrecedence checks the merge order global < template < override (SYNCCFG-045, SYNCCFG-046):
+// a template variable beats a global one, and an override variable beats both, on its repository only.
+func TestRenderVariablePrecedence(t *testing.T) {
+	repoSvc := newMockRepoService()
+	prSvc := newMockPRService()
+	setupMockRepos(repoSvc)
+	repoSvc.files["testorg/central/templates/CLAUDE.md/"] = []byte("{{a}} {{b}} {{c}}")
+
+	cfg := makeTestConfig()
+	cfg.Variables = map[string]string{"a": "global", "b": "global", "c": "global"}
+	cfg.Templates[0].Strategy = "mustache"
+	cfg.Templates[0].Variables = map[string]string{"b": "template", "c": "template"}
+	cfg.Targets.Overrides = []config.TargetOverride{
+		{Repo: "testorg/repo-a", Variables: map[string]string{"c": "override"}},
+	}
+
+	if _, err := New(cfg, makeTestClient(repoSvc, prSvc), "testorg", "central").
+		Run(context.Background(), Options{Trigger: "manual"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := map[string]string{
+		"testorg/repo-a/CLAUDE.md/": "global template override",
+		"testorg/repo-b/CLAUDE.md/": "global template template",
+	}
+	for prefix, w := range want {
+		var got []string
+		for key, content := range repoSvc.files {
+			if strings.HasPrefix(key, prefix) {
+				got = append(got, string(content))
+			}
+		}
+		if len(got) != 1 || strings.TrimSpace(got[0]) != w {
+			t.Errorf("%s: want %q, got %q", prefix, w, got)
+		}
+	}
+}

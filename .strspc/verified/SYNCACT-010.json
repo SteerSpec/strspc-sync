@@ -1,0 +1,31 @@
+{
+  "rule_id": "SYNCACT-010",
+  "revision": 0,
+  "body_hash": "blake3:26a31a5d76730641640e7e212cea938c654226bb2367ddc1315e028fb4765f6a",
+  "promoted_at": "2026-12-15T09:35:52Z",
+  "entity_version": "0.46.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "29528f0e4bd5f523d22b8a28e3a501aa10847abd23c0718eb1606436e1296c64",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.8,
+  "explanation": "The sync workflow sets a concurrency group named steerspec-sync, which prevents parallel sync runs from colliding. The GitHub client also refuses commits when the branch head has moved, adding a further guard.",
+  "evidence": [
+    {
+      "file": "docs/quickstart/workflows/steerspec-sync.yml",
+      "line": 11,
+      "excerpt": "concurrency:",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/github/repos.go",
+      "line": 289,
+      "excerpt": "concurrency group repo-level guard for CreateOrUpdateFile",
+      "line_confirmed": false
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "rule_id": "SYNCCFG-043",
+  "revision": 0,
+  "body_hash": "blake3:a1ea7e2f34f8ef6b86c3459df3ab5d296ad32565b35a4270c2199ea68c4d042b",
+  "promoted_at": "2026-12-12T14:53:54Z",
+  "entity_version": "0.83.0",
+  "scope": "all tracked files",
+  "files": 152,
+  "files_hash": "fdaa21ced3a6b02de6f4e687294be6ce9faa22f9bd83369e30eadb64053f8a99",
+  "provider": "claude",
+  "model": "claude-haiku-5-5",
+  "audit_prompt": "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2",
+  "min_confidence": 0.8,
+  "verdict": "compliant",
+  "confidence": 0.85,
+  "explanation": "The targets section defines an optional overrides list, each entry naming its repository in repo as owner/repo, and the registry indexes overrides by that name.",
+  "evidence": [
+    {
+      "file": "internal/config/config.go",
+      "line": 53,
+      "excerpt": "Overrides []TargetOverride `yaml:\"overrides,omitempty\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/config/config.go",
+      "line": 58,
+      "excerpt": "Repo             string            `yaml:\"repo\"`",
+      "line_confirmed": true
+    },
+    {
+      "file": "internal/registry/registry.go",
+      "line": 145,
+      "excerpt": "overrideIndex[o.Repo] = o",
+      "line_confirmed": true
+    }
+  ]
+}

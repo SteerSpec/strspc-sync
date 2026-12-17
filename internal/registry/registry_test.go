@@ -1,12 +1,16 @@
 package registry
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-sync/internal/config"
+	sslog "github.com/SteerSpec/strspc-sync/internal/log"
 )
 
 type mockLister struct {
@@ -55,7 +59,7 @@ func TestResolveGlobPattern(t *testing.T) {
 		Include: []string{"acme-corp/*"},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -73,7 +77,7 @@ func TestResolveExclusion(t *testing.T) {
 		Exclude: []string{"acme-corp/archived-*", "acme-corp/.github"},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -98,7 +102,7 @@ func TestResolveTopics(t *testing.T) {
 		Topics:  []string{"claude-managed"},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -136,7 +140,7 @@ func TestResolveTopicsQueriesPerOrg(t *testing.T) {
 		Topics:  []string{"claude-managed"},
 	}
 
-	if _, err := reg.Resolve(context.Background(), targets, nil); err != nil {
+	if _, err := reg.Resolve(context.Background(), targets); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -161,7 +165,7 @@ func TestResolveTopicsWithoutIncludeResolvesNothing(t *testing.T) {
 
 	results, err := reg.Resolve(context.Background(), config.TargetsConfig{
 		Topics: []string{"claude-managed"},
-	}, nil)
+	})
 	if !errors.Is(err, ErrNoTargets) {
 		t.Fatalf("expected ErrNoTargets without an include scope, got %v", err)
 	}
@@ -193,7 +197,7 @@ func TestResolveZeroTargetsFails(t *testing.T) {
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			results, err := New(newMockLister()).Resolve(context.Background(), tt.targets, nil)
+			results, err := New(newMockLister()).Resolve(context.Background(), tt.targets)
 			if !errors.Is(err, ErrNoTargets) {
 				t.Fatalf("expected ErrNoTargets, got results %v, err %v", results, err)
 			}
@@ -229,7 +233,7 @@ func TestResolveDeduplication(t *testing.T) {
 		Topics:  []string{"managed"},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -255,7 +259,7 @@ func TestResolveOverrides(t *testing.T) {
 		},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -282,13 +286,11 @@ func TestResolveOverrides(t *testing.T) {
 	}
 }
 
-func TestResolveVariableMerging(t *testing.T) {
+// TestResolveOverrideVariablesOnly checks that a target carries only its override's variables: the caller merges
+// them over the global and template variables (SYNCCFG-045, SYNCCFG-046), so globals must not be folded in here,
+// where they would later beat the template's variables.
+func TestResolveOverrideVariablesOnly(t *testing.T) {
 	reg := New(newMockLister())
-
-	globalVars := map[string]string{
-		"org_name":      "acme-corp",
-		"default_model": "claude-sonnet",
-	}
 
 	targets := config.TargetsConfig{
 		Include: []string{"acme-corp/*"},
@@ -301,39 +303,52 @@ func TestResolveVariableMerging(t *testing.T) {
 		},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, globalVars)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	for _, r := range results {
-		if r.Variables["org_name"] != "acme-corp" {
-			t.Errorf("%s: expected org_name=acme-corp, got %s", r.Repo, r.Variables["org_name"])
-		}
-	}
-
-	var frontend *ResolvedTarget
-	var api *ResolvedTarget
-	for i := range results {
-		switch results[i].Repo {
+		switch r.Repo {
 		case "acme-corp/frontend":
-			frontend = &results[i]
-		case "acme-corp/api":
-			api = &results[i]
+			if len(r.Variables) != 1 || r.Variables["default_model"] != "claude-opus" {
+				t.Errorf("frontend: expected only default_model=claude-opus, got %v", r.Variables)
+			}
+		default:
+			if len(r.Variables) != 0 {
+				t.Errorf("%s: expected no variables without an override, got %v", r.Repo, r.Variables)
+			}
 		}
 	}
+}
 
-	if frontend == nil || api == nil {
-		t.Fatal("expected both frontend and api targets")
+// TestResolveWarnsOnUnmatchedOverride checks SYNCCFG-055: an override whose repo is not a target is reported.
+func TestResolveWarnsOnUnmatchedOverride(t *testing.T) {
+	var buf bytes.Buffer
+	sslog.InitTo(&buf, slog.LevelInfo, sslog.FormatText)
+	defer sslog.InitTo(os.Stderr, slog.LevelInfo, sslog.FormatText)
+
+	targets := config.TargetsConfig{
+		Include: []string{"acme-corp/*"},
+		Exclude: []string{"acme-corp/archived-*"},
+		Overrides: []config.TargetOverride{
+			{Repo: "acme-corp/frontend"},
+			{Repo: "acme-corp/frontnd"},
+			{Repo: "acme-corp/archived-old"},
+		},
+	}
+	if _, err := New(newMockLister()).Resolve(context.Background(), targets); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Target override should take precedence
-	if frontend.Variables["default_model"] != "claude-opus" {
-		t.Errorf("frontend: expected default_model=claude-opus, got %s", frontend.Variables["default_model"])
+	out := buf.String()
+	for _, repo := range []string{"acme-corp/frontnd", "acme-corp/archived-old"} {
+		if !strings.Contains(out, "override matches no target repository") || !strings.Contains(out, "repo="+repo) {
+			t.Errorf("expected a warning for %s, got:\n%s", repo, out)
+		}
 	}
-	// Global var should be preserved when no override
-	if api.Variables["default_model"] != "claude-sonnet" {
-		t.Errorf("api: expected default_model=claude-sonnet, got %s", api.Variables["default_model"])
+	if strings.Contains(out, "repo=acme-corp/frontend") {
+		t.Errorf("unexpected warning for the matched override acme-corp/frontend:\n%s", out)
 	}
 }
 
@@ -344,7 +359,7 @@ func TestResolveSorted(t *testing.T) {
 		Include: []string{"acme-corp/*"},
 	}
 
-	results, err := reg.Resolve(context.Background(), targets, nil)
+	results, err := reg.Resolve(context.Background(), targets)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -363,7 +378,7 @@ func TestResolveInvalidPattern(t *testing.T) {
 		Include: []string{"no-slash"},
 	}
 
-	_, err := reg.Resolve(context.Background(), targets, nil)
+	_, err := reg.Resolve(context.Background(), targets)
 	if err == nil {
 		t.Fatal("expected error for invalid pattern")
 	}
@@ -411,7 +426,7 @@ func TestResolveRejectsMalformedInclude(t *testing.T) {
 	_, err := reg.Resolve(context.Background(), config.TargetsConfig{
 		Include: []string{"/foo"},
 		Topics:  []string{"claude-managed"},
-	}, nil)
+	})
 	if err == nil {
 		t.Fatal("expected an error for an include pattern with an empty owner")
 	}

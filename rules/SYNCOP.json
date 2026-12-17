@@ -6,15 +6,15 @@
     "description": "A single execution of the synchronization process."
   },
   "rule_set": {
-    "version": "0.17.17",
-    "timestamp": "2026-11-27T20:58:13Z",
-    "hash": "blake3:5f4ae375af33bafdd74d4ba353ca86b618adc93acd680233baa9db323fc75b84"
+    "version": "0.20.0",
+    "timestamp": "2026-12-15T09:41:59Z",
+    "hash": "blake3:cfe1d9679c7dc6a0a771bb3dc83a075ad94520c5c9c1d6cf2e0c7e8944d888d9"
   },
   "rules": [
     {
       "id": "SYNCOP-001",
       "revision": 0,
-      "state": "D",
+      "state": "I",
       "body": "IS a single execution of the synchronization process.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
@@ -59,7 +59,7 @@
     {
       "id": "SYNCOP-006",
       "revision": 1,
-      "state": "D",
+      "state": "P",
       "body": "MUST produce one or more SyncPullRequests for out-of-date repositories.",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
