@@ -6,9 +6,9 @@
     "description": "Versioning strategy for synchronized templates."
   },
   "rule_set": {
-    "version": "0.6.0",
-    "timestamp": "2026-12-15T09:35:52Z",
-    "hash": "blake3:0bbcc961080f26761dad2e3a314143877395959bfb6dd4b49213408b2764f19d"
+    "version": "0.6.1",
+    "timestamp": "2026-12-17T21:46:18Z",
+    "hash": "blake3:381c16495b8a82c38fc458f4cc9cf9f26933e6f366ef1046eece6a0ee675e200"
   },
   "rules": [
     {
@@ -119,6 +119,15 @@
       "content": "Auto-inferring version bumps from diffs is fragile and cannot reliably distinguish between content corrections (patch) and meaningful additions (minor).",
       "added_by": "github:pleberre",
       "added_at": "2026-03-07",
+      "revision": 0
+    },
+    {
+      "id": "SYNCVRS-005/02",
+      "rule_ref": "SYNCVRS-005",
+      "type": "clarification",
+      "content": "Applies to the version of each template in steerspec-sync.yml (TMPLTVRS). It does not cover the release version of strspc-sync itself or of any repository's own code: release-please derives those from conventional commits, and a change to VERSION, .release-please-manifest.json or CHANGELOG.md does not violate this rule.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-12-17",
       "revision": 0
     }
   ]
