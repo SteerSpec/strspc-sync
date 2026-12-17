@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0](https://github.com/SteerSpec/strspc-sync/compare/v0.5.0...v1.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** a template variable no longer beats an override variable of the same name: the override wins. Configs that set both include and exclude template lists on one override, or name an unknown template ID in them, now fail to load.
+
+### Features
+
+* **config:** kebab override keys, override-wins variables, reject bad overrides ([#319](https://github.com/SteerSpec/strspc-sync/issues/319)) ([2743a51](https://github.com/SteerSpec/strspc-sync/commit/2743a511613b1d57324cce0de5fbb97500b52ebf))
+
+
+### Documentation
+
+* **rules:** specify every steerspec-sync.yml key in SYNCCFG ([#318](https://github.com/SteerSpec/strspc-sync/issues/318)) ([eb1010b](https://github.com/SteerSpec/strspc-sync/commit/eb1010b63e9a8c68d02158d9c096f6c487dd624c))
+
+
+### Miscellaneous
+
+* release 1.0.0 ([#332](https://github.com/SteerSpec/strspc-sync/issues/332)) ([a0c6699](https://github.com/SteerSpec/strspc-sync/commit/a0c669923e5f9930cea761b5d0460f44cd75c96c)), closes [#192](https://github.com/SteerSpec/strspc-sync/issues/192)
+
 ## [0.5.0](https://github.com/SteerSpec/strspc-sync/compare/v0.4.5...v0.5.0) (2026-12-11)
 
 
